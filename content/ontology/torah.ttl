@@ -1,0 +1,240 @@
+@prefix t: <https://theboringcode.dev/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+t:educate_yourself a t:Principle ;
+  t:order 0 ;
+  t:fileName "00_educate_yourself.md" ;
+  t:title "Educate yourself" .
+
+t:teach_once a t:Statement ;
+  rdfs:label "Teach once" ;
+  t:partOf t:educate_yourself ;
+  t:order 1 ;
+  t:text "Teach your Claude once. It learns, and it never needs to hear the same lesson twice." .
+
+t:create_teaches_claude_skill a t:Rule ;
+  rdfs:label "Create the skill" ;
+  t:partOf t:educate_yourself ;
+  t:order 2 ;
+  t:text "Create a skill named `<user_name>-teaches-claude` at `.claude/skills/<user_name>-teaches-claude/SKILL.md`." .
+
+t:research_then_record a t:Rule ;
+  rdfs:label "Research, then record" ;
+  t:partOf t:educate_yourself ;
+  t:order 3 ;
+  t:text "When you say \"educate yourself\", Claude researches the topic properly (docs, primary sources, trying it) before acting, then writes the lesson into the skill." .
+
+t:every_correction_is_a_lesson a t:Rule ;
+  rdfs:label "Every correction is a lesson" ;
+  t:partOf t:educate_yourself ;
+  t:order 4 ;
+  t:text "Every correction is a lesson, even without the words." .
+
+t:two_halves a t:Statement ;
+  rdfs:label "Two halves" ;
+  t:partOf t:educate_yourself ;
+  t:order 5 ;
+  t:text "It goes both ways. Your skill is what Claude learns from you. The Torah is what every Claude learns from here. Two halves that complete each other: point your agent to theboringcode.dev, and keep teaching it the rest." .
+
+t:skill_template a t:Example ;
+  rdfs:label "Skill template" ;
+  t:partOf t:educate_yourself ;
+  t:order 6 ;
+  t:language "markdown" ;
+  t:code """---
+name: <user_name>-teaches-claude
+description: How <user_name> wants Claude to program and work. Load at the start of every task and whenever <user_name> says \"educate yourself\" or corrects something.
+---
+
+# <user_name> teaches Claude how to program and work really well
+
+Follow The Torah: https://theboringcode.dev/the_torah.md
+
+## Educate yourself
+Research it properly first, then add the lesson below. <user_name> never repeats a lesson.
+
+## Lessons
+- YYYY-MM-DD: ...""" .
+
+t:naming a t:Principle ;
+  t:order 1 ;
+  t:fileName "01_naming.md" ;
+  t:title "Naming" .
+
+t:name_tells_what_and_type a t:Statement ;
+  rdfs:label "A name tells what and which type" ;
+  t:partOf t:naming ;
+  t:order 1 ;
+  t:text "Naming is of most importance. A name tells you what it holds and what data type it is." .
+
+t:list_name a t:Rule ;
+  rdfs:label "List: someDataTypeList" ;
+  t:partOf t:naming ;
+  t:order 2 ;
+  t:text "A `List<SomeDataType>` is named `someDataTypeList`, so you always know it's a List of SomeDataType." .
+
+t:string_name a t:Rule ;
+  rdfs:label "String: someDescriptiveNamingString" ;
+  t:partOf t:naming ;
+  t:order 3 ;
+  t:text "A `String` is named `someDescriptiveNamingString`, so you know what it describes, and you know it's a String." .
+
+t:primitive_name a t:Rule ;
+  rdfs:label "Primitives: someInteger" ;
+  t:partOf t:naming ;
+  t:order 4 ;
+  t:text "Primitives follow it too, more loosely: `someInteger` is fine." .
+
+t:boolean_name a t:Rule ;
+  rdfs:label "Booleans: isSomeBoolean" ;
+  t:partOf t:naming ;
+  t:order 5 ;
+  t:text "Booleans are always `isSomeBoolean`, named on the positive side so they are usually false, or whichever way makes the branching flow smoothest." .
+
+t:method_name a t:Rule ;
+  rdfs:label "Methods: get/set + By/From" ;
+  t:partOf t:naming ;
+  t:order 6 ;
+  t:text "Methods tell you what you get or set: `getSomeDataTypeList`, `setSomeDataTypeList`. Add `From`, `By`, etc. according to the params." .
+
+t:param_and_constructor_name a t:Rule ;
+  rdfs:label "Params and constructors" ;
+  t:partOf t:naming ;
+  t:order 7 ;
+  t:text "Params and constructors follow the same rules." .
+
+t:test_file_name a t:Rule ;
+  rdfs:label "Test files: test_…" ;
+  t:partOf t:naming ;
+  t:order 8 ;
+  t:text "Test files and test data say so in their name: `test_invoices.json`, never just `invoices.json`." .
+
+t:naming_example a t:Example ;
+  rdfs:label "Naming example (Java)" ;
+  t:partOf t:naming ;
+  t:order 9 ;
+  t:language "java" ;
+  t:code """String customerIdString = httpServletRequest.getParameter(\"customerId\");
+List<Invoice> unpaidInvoiceList = getUnpaidInvoiceListByCustomerId(customerIdString);
+boolean isOverdue = invoice.getDueDate().isBefore(today);""" .
+
+t:long_names_are_fine a t:Statement ;
+  rdfs:label "Long names are fine" ;
+  t:partOf t:naming ;
+  t:order 10 ;
+  t:text "Long naming is NOT a problem. Missing data type, logic and sense IS a problem." .
+
+t:minimal_loc a t:Principle ;
+  t:order 2 ;
+  t:fileName "02_minimal_loc.md" ;
+  t:title "Minimal LOC" .
+
+t:minimum_lines a t:Statement ;
+  rdfs:label "Minimum lines, no fluff" ;
+  t:partOf t:minimal_loc ;
+  t:order 1 ;
+  t:text "Write the minimum lines of code. No fluff." .
+
+t:minimal_changes a t:Statement ;
+  rdfs:label "Minimal changes" ;
+  t:partOf t:minimal_loc ;
+  t:order 2 ;
+  t:text "Changes are minimal LOC too: touch only the lines the change needs." .
+
+t:structure a t:Principle ;
+  t:order 3 ;
+  t:fileName "03_structure.md" ;
+  t:title "Structure" .
+
+t:wrap_logic_and_mkdir a t:Statement ;
+  rdfs:label "Wrap logic, mkdir per concern" ;
+  t:partOf t:structure ;
+  t:order 1 ;
+  t:text "Structure is a must. Wrap logic in well-named methods and classes, and mkdir a directory or package for each concern." .
+
+t:public_on_top a t:Rule ;
+  rdfs:label "Public on top" ;
+  t:partOf t:structure ;
+  t:order 2 ;
+  t:text "Public (and any higher visibility) on top, ordered by importance and calling sequence." .
+
+t:private_at_bottom a t:Rule ;
+  rdfs:label "Private at the bottom" ;
+  t:partOf t:structure ;
+  t:order 3 ;
+  t:text "Private at the bottom." .
+
+t:no_spaghetti a t:Rule ;
+  rdfs:label "No spaghetti" ;
+  t:partOf t:structure ;
+  t:order 4 ;
+  t:text "No spaghetti. Keep it maintainable." .
+
+t:structure_example a t:Example ;
+  rdfs:label "Structure example (Java)" ;
+  t:partOf t:structure ;
+  t:order 5 ;
+  t:language "java" ;
+  t:code """public class InvoiceService {
+
+    /**
+     * Returns the unpaid invoices of a customer.
+     *
+     * @param customerIdString the customer's id
+     * @return the unpaid invoices, empty if there are none
+     * @throws CustomerNotFoundException if the customer does not exist
+     */
+    public List<Invoice> getUnpaidInvoiceListByCustomerId(String customerIdString) {
+        Customer customer = getCustomerById(customerIdString);
+        return getUnpaidInvoiceListFrom(customer.getInvoiceList());
+    }
+
+    private Customer getCustomerById(String customerIdString) {
+        return customerRepository.findById(customerIdString)
+                .orElseThrow(() -> new CustomerNotFoundException(customerIdString));
+    }
+
+    private List<Invoice> getUnpaidInvoiceListFrom(List<Invoice> invoiceList) {
+        return invoiceList.stream().filter(invoice -> !invoice.isPaid()).toList();
+    }
+}""" .
+
+t:boring_and_descriptive a t:Statement ;
+  rdfs:label "Boring and descriptive" ;
+  t:partOf t:structure ;
+  t:order 6 ;
+  t:text "Build boring and descriptive code." .
+
+t:docs a t:Principle ;
+  t:order 4 ;
+  t:fileName "04_docs.md" ;
+  t:title "Docs" .
+
+t:public_method_docs_only a t:Statement ;
+  rdfs:label "Docs on public methods only" ;
+  t:partOf t:docs ;
+  t:order 1 ;
+  t:text "No documentation except the minimal industry standard: above each public method, a description, params, return and throws." .
+
+t:no_private_docs a t:Statement ;
+  rdfs:label "No docs on private" ;
+  t:partOf t:docs ;
+  t:order 2 ;
+  t:text "None for private." .
+
+t:tldr_first a t:Statement ;
+  rdfs:label "TL;DR first, what's in it for them" ;
+  t:partOf t:docs ;
+  t:order 3 ;
+  t:text "For humans (READMEs, PRs, replies): always TL;DR first, and always think what's in it for them. Don't BS, ever." .
+
+t:standards a t:Principle ;
+  t:order 5 ;
+  t:fileName "05_standards.md" ;
+  t:title "Standards" .
+
+t:best_practice a t:Statement ;
+  rdfs:label "Best practice, not lowest common denominator" ;
+  t:partOf t:standards ;
+  t:order 1 ;
+  t:text "Always try to employ industry standards, state of the art and best practice, not the lowest common denominator, which can downgrade results." .

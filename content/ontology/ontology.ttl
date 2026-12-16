@@ -1,0 +1,17 @@
+@prefix t: <https://theboringcode.dev/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+t:Principle a rdfs:Class ; rdfs:comment "A chapter of the Torah, published as one Markdown file." .
+t:Block a rdfs:Class ; rdfs:comment "One piece of a principle, in reading order." .
+t:Statement rdfs:subClassOf t:Block ; rdfs:comment "A paragraph of prose." .
+t:Rule rdfs:subClassOf t:Block ; rdfs:comment "One rule to follow, shown as a list item." .
+t:Example rdfs:subClassOf t:Block ; rdfs:comment "A code example." .
+
+t:partOf rdfs:domain t:Block ; rdfs:range t:Principle ; rdfs:comment "The principle this block belongs to." .
+t:order rdfs:range xsd:integer ; rdfs:comment "Reading order: principles in the Torah, blocks in a principle." .
+t:fileName rdfs:domain t:Principle ; rdfs:range xsd:string ; rdfs:comment "Published file name, e.g. 01_naming.md." .
+t:title rdfs:subPropertyOf rdfs:label ; rdfs:domain t:Principle ; rdfs:range xsd:string .
+t:text rdfs:range xsd:string ; rdfs:comment "Markdown text of a statement or rule." .
+t:language rdfs:domain t:Example ; rdfs:range xsd:string ; rdfs:comment "Code fence language, e.g. java." .
+t:code rdfs:domain t:Example ; rdfs:range xsd:string .

@@ -11,3 +11,5 @@ public/llms-full.txt
 # agent eval runs (npm run eval)
 evals/agent_learns/runs/
 __pycache__/
+public/the_torah/
+public/ontology/

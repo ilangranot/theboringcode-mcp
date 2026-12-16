@@ -1,0 +1,25 @@
+@prefix t: <https://theboringcode.dev/ontology#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+t:PrincipleShape a sh:NodeShape ;
+  sh:targetClass t:Principle ;
+  sh:property [ sh:path t:order ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:fileName ; sh:pattern "^\\d{2}_[a-z_]+\\.md$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:title ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:BlockShape a sh:NodeShape ;
+  sh:targetClass t:Statement, t:Rule, t:Example ;
+  sh:property [ sh:path t:partOf ; sh:class t:Principle ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path rdfs:label ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:order ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:TextShape a sh:NodeShape ;
+  sh:targetClass t:Statement, t:Rule ;
+  sh:property [ sh:path t:text ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:ExampleShape a sh:NodeShape ;
+  sh:targetClass t:Example ;
+  sh:property [ sh:path t:language ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:code ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
