@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.DS_Store
+# build output (npm run build)
+public/index.html
+public/*.md
+public/llms.txt
+public/llms-full.txt
+.idea/
+*.swp
