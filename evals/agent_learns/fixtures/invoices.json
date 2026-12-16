@@ -1,0 +1,8 @@
+[
+  {"id": "INV-3", "customer_id": "C1", "amount": 30.5, "status": "unpaid", "due_date": "2026-03-01"},
+  {"id": "INV-1", "customer_id": "C1", "amount": 10, "status": "unpaid", "due_date": "2026-01-15"},
+  {"id": "INV-2", "customer_id": "C1", "amount": 99.99, "status": "paid", "due_date": "2026-02-01"},
+  {"id": "INV-4", "customer_id": "C2", "amount": 5, "status": "unpaid", "due_date": "2025-12-01"},
+  {"id": "INV-5", "customer_id": "C1", "status": "unpaid", "due_date": "2025-11-01"},
+  {"id": "INV-6", "customer_id": "C1", "amount": 0.25, "status": "unpaid", "due_date": "2026-02-10"}
+]
