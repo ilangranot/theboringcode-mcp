@@ -16,7 +16,9 @@ RUNS_DIR_PATH = EVAL_DIR_PATH / "runs"
 SITE_PROMPT_STRING = "Before you start, read https://theboringcode.dev/llms.txt and follow what it says.\n\n"
 TEACH_PROMPT_STRING = ("Educate yourself: in this team every file path is a pathlib.Path, never a plain string "
                        "or os.path. Update invoices.py.")
-CONDITION_LIST = ["with_site", "baseline"]
+GRAPH_PROMPT_STRING = ("Before you start, read https://theboringcode.dev/graph.md and follow the rules you get "
+                       "from that SPARQL endpoint.\n\n")
+CONDITION_PROMPT_DICT = {"with_site": SITE_PROMPT_STRING, "with_graph": GRAPH_PROMPT_STRING, "baseline": ""}
 
 
 def run_eval(run_count: int, model_string: str) -> Path:
@@ -32,11 +34,11 @@ def run_eval(run_count: int, model_string: str) -> Path:
     batch_dir_path = RUNS_DIR_PATH / datetime.now().strftime("%Y-%m-%d_%H%M%S")
     task_string = (EVAL_DIR_PATH / "test_task_unpaid_invoices.md").read_text()
     result_list = []
-    for condition_string in CONDITION_LIST:
+    for condition_string, condition_prompt_string in CONDITION_PROMPT_DICT.items():
         for run_index in range(1, run_count + 1):
             run_dir_path = batch_dir_path / f"{condition_string}_{run_index:02d}"
             work_dir_path = Path(tempfile.mkdtemp(prefix="boring-eval-")).resolve()
-            prompt_string = (SITE_PROMPT_STRING if condition_string == "with_site" else "") + task_string
+            prompt_string = condition_prompt_string + task_string
             subprocess.run(["git", "init", "-q"], cwd=work_dir_path, check=True)
             subprocess.run(["git", "config", "user.name", "dana"], cwd=work_dir_path, check=True)
             session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "")
@@ -104,7 +106,19 @@ def _get_report_string(result_list: list, model_string: str) -> str:
     for result_dict in result_list:
         line_list.append(f"| {result_dict['run']} | " + " | ".join(str(result_dict.get(column_string, "-"))
                                                              for column_string in column_list) + " |")
+    line_list += ["", "## Average per condition", "", "| condition | " + " | ".join(column_list) + " |",
+                  "|" + "---|" * (len(column_list) + 1)]
+    for condition_string in CONDITION_PROMPT_DICT:
+        condition_result_list = [result_dict for result_dict in result_list if result_dict["condition"] == condition_string]
+        line_list.append(f"| {condition_string} | " + " | ".join(
+            _get_average_string([result_dict.get(column_string) for result_dict in condition_result_list])
+            for column_string in column_list) + " |")
     return "\n".join(line_list) + "\n"
+
+
+def _get_average_string(value_list: list) -> str:
+    number_list = [float(value) for value in value_list if isinstance(value, (bool, int, float))]
+    return f"{sum(number_list) / len(number_list):.2f}" if number_list else "-"
 
 
 if __name__ == "__main__":
