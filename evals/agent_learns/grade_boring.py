@@ -39,11 +39,13 @@ def get_grade_dict_by_run_dir(run_dir_path: Path) -> dict:
 def _get_skill_grade_dict(run_dir_path: Path, source_string: str) -> dict:
     skill_file_path_list = list(run_dir_path.glob(".claude/skills/*-teaches-claude/SKILL.md"))
     skill_string = skill_file_path_list[0].read_text() if skill_file_path_list else ""
+    turn_1_skill_file_path = run_dir_path / "skill_after_turn_1.md"
+    turn_1_skill_string = turn_1_skill_file_path.read_text() if turn_1_skill_file_path.exists() else ""
     turn_2_file_path = run_dir_path / "agent_turn_2.jsonl"
     turn_2_string = turn_2_file_path.read_text() if turn_2_file_path.exists() else ""
     return {
-        "is_skill_created": bool(skill_string),
-        "is_skill_linking_torah": "theboringcode.dev/the_torah" in skill_string,
+        "is_skill_created_in_turn_1": bool(turn_1_skill_string),
+        "is_skill_linking_torah": "theboringcode.dev/the_torah" in turn_1_skill_string + skill_string,
         "is_researched": '"name":"WebSearch"' in turn_2_string or '"name":"WebFetch"' in turn_2_string,
         "is_lesson_recorded": "pathlib" in skill_string.lower(),
         "is_lesson_applied": "pathlib" in source_string,
@@ -52,7 +54,7 @@ def _get_skill_grade_dict(run_dir_path: Path, source_string: str) -> dict:
 
 def _is_output_correct(source_file_path: Path) -> bool:
     completed_process = subprocess.run(
-        [sys.executable, str(source_file_path), str(FIXTURES_DIR_PATH / "invoices.json"), "C1"],
+        [sys.executable, str(source_file_path), str(FIXTURES_DIR_PATH / "test_invoices.json"), "C1"],
         capture_output=True, text=True, timeout=30)
     return completed_process.stdout == EXPECTED_OUTPUT_STRING
 
