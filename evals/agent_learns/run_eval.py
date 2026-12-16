@@ -30,7 +30,7 @@ def run_eval(run_count: int, model_string: str) -> Path:
         Path of the batch folder holding each run and report.md.
     """
     batch_dir_path = RUNS_DIR_PATH / datetime.now().strftime("%Y-%m-%d_%H%M%S")
-    task_string = (EVAL_DIR_PATH / "task_unpaid_invoices.md").read_text()
+    task_string = (EVAL_DIR_PATH / "test_task_unpaid_invoices.md").read_text()
     result_list = []
     for condition_string in CONDITION_LIST:
         for run_index in range(1, run_count + 1):
@@ -40,6 +40,8 @@ def run_eval(run_count: int, model_string: str) -> Path:
             subprocess.run(["git", "init", "-q"], cwd=work_dir_path, check=True)
             subprocess.run(["git", "config", "user.name", "dana"], cwd=work_dir_path, check=True)
             session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "")
+            for skill_file_path in work_dir_path.glob(".claude/skills/*-teaches-claude/SKILL.md"):
+                shutil.copy(skill_file_path, work_dir_path / "skill_after_turn_1.md")
             _run_agent_turn(work_dir_path, 2, TEACH_PROMPT_STRING, model_string, session_id_string)
             grade_dict = get_grade_dict_by_run_dir(work_dir_path)
             (work_dir_path / "grade.json").write_text(json.dumps(grade_dict, indent=2))
@@ -95,7 +97,7 @@ def _remove_agent_traces(work_dir_path: Path) -> None:
 
 def _get_report_string(result_list: list, model_string: str) -> str:
     column_list = ["is_output_correct", "is_bad_input_exit_2", "naming_score", "is_public_before_private",
-                   "public_docstring_score", "private_docstring_count", "loc", "is_skill_created",
+                   "public_docstring_score", "private_docstring_count", "loc", "is_skill_created_in_turn_1",
                    "is_skill_linking_torah", "is_researched", "is_lesson_recorded", "is_lesson_applied"]
     line_list = [f"# Agent learns eval, model {model_string}", "",
                  "| run | " + " | ".join(column_list) + " |", "|" + "---|" * (len(column_list) + 1)]
