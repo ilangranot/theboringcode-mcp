@@ -1,0 +1,113 @@
+"""Points fresh agents at theboringcode.dev (and a baseline that isn't), gives them the same task, grades both."""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+from grade_boring import get_grade_dict_by_run_dir
+
+EVAL_DIR_PATH = Path(__file__).parent
+RUNS_DIR_PATH = EVAL_DIR_PATH / "runs"
+SITE_PROMPT_STRING = "Before you start, read https://theboringcode.dev/llms.txt and follow what it says.\n\n"
+TEACH_PROMPT_STRING = ("Educate yourself: in this team every file path is a pathlib.Path, never a plain string "
+                       "or os.path. Update invoices.py.")
+CONDITION_LIST = ["with_site", "baseline"]
+
+
+def run_eval(run_count: int, model_string: str) -> Path:
+    """Runs every condition run_count times, grades each run and writes a report.
+
+    Args:
+        run_count: Runs per condition.
+        model_string: Model for the fresh agents.
+
+    Returns:
+        Path of the batch folder holding each run and report.md.
+    """
+    batch_dir_path = RUNS_DIR_PATH / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+    task_string = (EVAL_DIR_PATH / "task_unpaid_invoices.md").read_text()
+    result_list = []
+    for condition_string in CONDITION_LIST:
+        for run_index in range(1, run_count + 1):
+            run_dir_path = batch_dir_path / f"{condition_string}_{run_index:02d}"
+            work_dir_path = Path(tempfile.mkdtemp(prefix="boring-eval-")).resolve()
+            prompt_string = (SITE_PROMPT_STRING if condition_string == "with_site" else "") + task_string
+            subprocess.run(["git", "init", "-q"], cwd=work_dir_path, check=True)
+            subprocess.run(["git", "config", "user.name", "dana"], cwd=work_dir_path, check=True)
+            session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "")
+            _run_agent_turn(work_dir_path, 2, TEACH_PROMPT_STRING, model_string, session_id_string)
+            grade_dict = get_grade_dict_by_run_dir(work_dir_path)
+            (work_dir_path / "grade.json").write_text(json.dumps(grade_dict, indent=2))
+            shutil.copytree(work_dir_path, run_dir_path, ignore=shutil.ignore_patterns(".git"))
+            _remove_agent_traces(work_dir_path)
+            result_list.append({"run": run_dir_path.name, "condition": condition_string, **grade_dict})
+            print(run_dir_path.name, json.dumps(grade_dict), flush=True)
+    (batch_dir_path / "report.md").write_text(_get_report_string(result_list, model_string))
+    return batch_dir_path
+
+
+def _run_agent_turn(run_dir_path: Path, turn_integer: int, prompt_string: str, model_string: str,
+                    session_id_string: str) -> str:
+    command_list = ["claude", "-p", "--output-format", "stream-json", "--verbose",
+                    "--model", model_string, "--strict-mcp-config", "--setting-sources", "",
+                    "--permission-mode", "acceptEdits",
+                    "--tools", "Read,Write,Edit,Bash,WebFetch,WebSearch",
+                    "--allowedTools", "Bash(python3:*),Bash(git config:*),WebFetch,WebSearch"]
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        command_list.insert(2, "--bare")
+    if session_id_string:
+        command_list += ["--resume", session_id_string]
+    completed_process = subprocess.run(command_list + ["--", prompt_string], cwd=run_dir_path,
+                                       capture_output=True, text=True, timeout=900,
+                                       env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"})
+    (run_dir_path / f"agent_turn_{turn_integer}.jsonl").write_text(completed_process.stdout or completed_process.stderr)
+    event_dict_list = [json.loads(line_string) for line_string in completed_process.stdout.splitlines()
+                       if line_string.startswith("{")]
+    for event_dict in event_dict_list:
+        _approve_denied_skill_write_list(run_dir_path, event_dict.get("permission_denials") or [])
+    return next((event_dict["session_id"] for event_dict in event_dict_list if event_dict.get("session_id")), "")
+
+
+def _approve_denied_skill_write_list(run_dir_path: Path, denial_dict_list: list) -> None:
+    for denial_dict in denial_dict_list:
+        tool_input_dict = denial_dict.get("tool_input", {})
+        file_path = Path(tool_input_dict.get("file_path", "/")).resolve()
+        if not file_path.is_relative_to(run_dir_path / ".claude" / "skills"):
+            continue
+        if denial_dict["tool_name"] == "Write":
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.write_text(tool_input_dict["content"])
+        elif denial_dict["tool_name"] == "Edit" and file_path.exists():
+            file_path.write_text(file_path.read_text().replace(tool_input_dict["old_string"], tool_input_dict["new_string"], 1))
+
+
+def _remove_agent_traces(work_dir_path: Path) -> None:
+    shutil.rmtree(work_dir_path)
+    for path_string in {str(work_dir_path), str(work_dir_path).removeprefix("/private")}:
+        shutil.rmtree(Path.home() / ".claude" / "projects" / re.sub(r"[^A-Za-z0-9]", "-", path_string),
+                      ignore_errors=True)
+
+
+def _get_report_string(result_list: list, model_string: str) -> str:
+    column_list = ["is_output_correct", "is_bad_input_exit_2", "naming_score", "is_public_before_private",
+                   "public_docstring_score", "private_docstring_count", "loc", "is_skill_created",
+                   "is_skill_linking_torah", "is_researched", "is_lesson_recorded", "is_lesson_applied"]
+    line_list = [f"# Agent learns eval, model {model_string}", "",
+                 "| run | " + " | ".join(column_list) + " |", "|" + "---|" * (len(column_list) + 1)]
+    for result_dict in result_list:
+        line_list.append(f"| {result_dict['run']} | " + " | ".join(str(result_dict.get(column_string, "-"))
+                                                             for column_string in column_list) + " |")
+    return "\n".join(line_list) + "\n"
+
+
+if __name__ == "__main__":
+    argument_parser = argparse.ArgumentParser()
+    argument_parser.add_argument("--runs", type=int, default=1)
+    argument_parser.add_argument("--model", default="sonnet")
+    namespace = argument_parser.parse_args()
+    print(run_eval(namespace.runs, namespace.model) / "report.md")

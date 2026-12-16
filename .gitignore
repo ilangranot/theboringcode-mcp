@@ -8,3 +8,6 @@ public/llms.txt
 public/llms-full.txt
 .idea/
 *.swp
+# agent eval runs (npm run eval)
+evals/agent_learns/runs/
+__pycache__/
