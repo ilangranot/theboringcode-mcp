@@ -19,15 +19,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-  # Every update to main deploys, after the tests pass. The Cloudflare token lives in the production environment.
+  # After the tests pass, every update deploys itself: develop to staging.theboringcode.dev, main to theboringcode.dev.
   deploy:
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
-      name: production
-      url: https://theboringcode.dev
-    concurrency: deploy-production
+      name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+      url: ${{ github.ref_name == 'main' && 'https://theboringcode.dev' || 'https://staging.theboringcode.dev' }}
+    concurrency: deploy-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -42,4 +42,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: cff3bb4ff8def71a13a2ac6f2b82bb53
-          command: deploy
+          command: ${{ github.ref_name == 'main' && 'deploy' || 'deploy --env staging' }}
