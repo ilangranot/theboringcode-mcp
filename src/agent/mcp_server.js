@@ -1,4 +1,5 @@
-// MCP server (2026-07-28, Streamable HTTP, stateless) at /mcp: an agent connects and gets the Torah as tools, a resource and a prompt.
+// MCP server (2026-07-28, Streamable HTTP, stateless): an agent connects and gets the Torah as tools, a resource and a prompt.
+// /mcp is anonymous (our Anthropic key, if set); /mcp/account is signed in with OAuth and runs on the user's own key.
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString } from "./torah_source.js";
@@ -10,18 +11,25 @@ const SITE_URL_STRING = "https://theboringcode.dev";
 const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review only)";
 
 /**
- * Answers an MCP request to /mcp.
+ * Answers an MCP request, anonymous or for a signed-in account.
  *
  * @param {Request} request the HTTP request
- * @param {object} env Worker env with the ASSETS binding
+ * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
+ * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null}} [accountDict] the signed-in account; omit for anonymous
  * @returns {Promise<Response>} the MCP response
  */
-export function getMcpResponse(request, env) {
-  const clientKeyString = request.headers.get("cf-connecting-ip") || "unknown";
-  return createMcpHandler(() => getTorahMcpServer(env, clientKeyString), { responseMode: "json" }).fetch(request);
+export function getMcpResponse(request, env, accountDict) {
+  const callerDict = accountDict ? {
+    rateKeyString: `user:${accountDict.userIdInteger}`,
+    apiKeyString: accountDict.apiKeyString,
+    fallbackNoteString: accountDict.apiKeyString
+      ? "(free-fallback mode: your Anthropic key didn't answer; deterministic review only)"
+      : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved; add one at ${SITE_URL_STRING}/account)`,
+  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
+  return createMcpHandler(() => getTorahMcpServer(env, callerDict), { responseMode: "json" }).fetch(request);
 }
 
-function getTorahMcpServer(env, clientKeyString) {
+function getTorahMcpServer(env, callerDict) {
   const mcpServer = new McpServer({ name: "theboringcode.dev", title: "The Boring Code Dev", version: "1.0.0", websiteUrl: SITE_URL_STRING },
     { instructions: "Whenever you write or show code, even a one-line snippet in chat, call get_the_torah first and follow every rule. "
       + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
@@ -50,15 +58,15 @@ function getTorahMcpServer(env, clientKeyString) {
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix. Call it after every step that changes code, with `git diff` (new files included); fix every finding and call it again until it returns clean. Nothing is stored.",
     inputSchema: z.object({ diff: z.string().max(1000000).describe("A unified diff of the changes, e.g. the output of `git diff`") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ diff }) => getTextResult(await getAgentReplyOrNullString(env, clientKeyString, "Review my changes.", diff)
-    ?? `${getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on."}\n${FREE_FALLBACK_NOTE_STRING}`));
+  }, async ({ diff }) => getTextResult(await getAnswerString(env, callerDict, "Review my changes.", diff,
+    getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on.")));
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
     description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a diff.",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ message, diff }) => getTextResult(await getAgentReplyOrNullString(env, clientKeyString, message, diff || "")
-    ?? `theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes.\n${FREE_FALLBACK_NOTE_STRING}`));
+  }, async ({ message, diff }) => getTextResult(await getAnswerString(env, callerDict, message, diff || "",
+    "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes.")));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: await getTorahMarkdownString(env) }] }));
@@ -69,9 +77,10 @@ function getTorahMcpServer(env, clientKeyString) {
   return mcpServer;
 }
 
-async function getAgentReplyOrNullString(env, clientKeyString, messageString, diffString) {
-  if (env.AGENT_RATE_LIMITER && !(await env.AGENT_RATE_LIMITER.limit({ key: clientKeyString })).success) return null;
-  return getAgentReplyString(env, messageString, diffString);
+async function getAnswerString(env, callerDict, messageString, diffString, fallbackString) {
+  const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
+  const replyString = isAllowed && callerDict.apiKeyString && await getAgentReplyString(env, messageString, diffString, callerDict.apiKeyString).catch(() => null);
+  return replyString || `${fallbackString}\n${callerDict.fallbackNoteString}`;
 }
 
 function getTextResult(textString) {
