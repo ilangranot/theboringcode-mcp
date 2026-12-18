@@ -25,10 +25,11 @@ The Torah:
  * @param {string} diffString a unified diff of its changes; may be empty
  * @param {string} [apiKeyString] the Anthropic key to use: a customer's own, or by default ours
  * @param {Array<{role: string, content: string}>} [historyMessageList] earlier turns of the conversation, oldest first
+ * @param {string} [effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
  * @returns {Promise<string|null>} the agent's reply, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message and diff together exceed 200,000 characters
  */
-export async function getAgentReplyString(env, messageString, diffString, apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = []) {
+export async function getAgentReplyString(env, messageString, diffString, apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium") {
   if (!apiKeyString) return null;
   if (messageString.length + diffString.length > MAX_INPUT_CHARACTER_INTEGER) throw new Error("Too long: send at most 200,000 characters at a time.");
   const findingString = diffString ? getReviewReportString(getReviewFindingList(diffString)) || "Deterministic review: no findings." : "";
@@ -37,7 +38,7 @@ export async function getAgentReplyString(env, messageString, diffString, apiKey
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    output_config: { effort: "medium" },
+    output_config: { effort: effortString },
     system: [{ type: "text", text: AGENT_BRIEF_STRING + await getTorahMarkdownString(env), cache_control: { type: "ephemeral" } }],
     messages: [...historyMessageList, { role: "user", content: [messageString && `<message>\n${messageString}\n</message>`, diffString && `<diff>\n${diffString}\n</diff>`, findingString].filter(Boolean).join("\n\n") }],
   });

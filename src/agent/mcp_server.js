@@ -9,6 +9,8 @@ import { getAgentReplyString } from "./torah_agent.js";
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
 const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review only)";
+// Clients drop a remote tool call after minutes of silence (Claude Code: 5); progress notifications keep it alive while Claude works.
+const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 
 /**
  * Answers an MCP request, anonymous or for a signed-in account.
@@ -26,7 +28,7 @@ export function getMcpResponse(request, env, accountDict) {
       ? "(free-fallback mode: your Anthropic key didn't answer; deterministic review only)"
       : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved; add one at ${SITE_URL_STRING}/account)`,
   } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
-  return createMcpHandler(() => getTorahMcpServer(env, callerDict), { responseMode: "json" }).fetch(request);
+  return createMcpHandler(() => getTorahMcpServer(env, callerDict), { responseMode: "auto" }).fetch(request);
 }
 
 function getTorahMcpServer(env, callerDict) {
@@ -55,18 +57,18 @@ function getTorahMcpServer(env, callerDict) {
   }, async ({ query }) => getTextResult(await getSparqlResultJsonString(env, query)));
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
-    description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix. Call it after every step that changes code, with `git diff` (new files included); fix every finding and call it again until it returns clean. Nothing is stored.",
+    description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix. Call it after every step that changes code, with that step's `git diff` only (new files included), not whole files; fix every finding and call it again until it returns clean. Nothing is stored.",
     inputSchema: z.object({ diff: z.string().max(1000000).describe("A unified diff of the changes, e.g. the output of `git diff`") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ diff }) => getTextResult(await getAnswerString(env, callerDict, "Review my changes.", diff,
-    getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on.")));
+  }, async ({ diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { messageString: "Review my changes.", diffString: diff, effortString: "low",
+    fallbackString: getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on." })));
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
     description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a diff.",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
-  }, async ({ message, diff }) => getTextResult(await getAnswerString(env, callerDict, message, diff || "",
-    "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes.")));
+  }, async ({ message, diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { messageString: message, diffString: diff || "", effortString: "medium",
+    fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: await getTorahMarkdownString(env) }] }));
@@ -77,10 +79,23 @@ function getTorahMcpServer(env, callerDict) {
   return mcpServer;
 }
 
-async function getAnswerString(env, callerDict, messageString, diffString, fallbackString) {
+async function getAnswerString(env, callerDict, ctx, { messageString, diffString, effortString, fallbackString }) {
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
-  const replyString = isAllowed && callerDict.apiKeyString && await getAgentReplyString(env, messageString, diffString, callerDict.apiKeyString).catch(() => null);
-  return replyString || `${fallbackString}\n${callerDict.fallbackNoteString}`;
+  if (!isAllowed || !callerDict.apiKeyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+  const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
+  try {
+    const replyString = await getAgentReplyString(env, messageString, diffString, callerDict.apiKeyString, [], effortString).catch(() => null);
+    return replyString || `${fallbackString}\n${callerDict.fallbackNoteString}`;
+  } finally {
+    clearInterval(progressIntervalId);
+  }
+}
+
+function sendProgress(ctx) {
+  const progressToken = ctx.mcpReq._meta?.progressToken;
+  ctx.mcpReq.notify(progressToken === undefined
+    ? { method: "notifications/message", params: { level: "info", data: "theboringcode.dev's agent is still reviewing…" } }
+    : { method: "notifications/progress", params: { progressToken, progress: Date.now(), message: "theboringcode.dev's agent is still reviewing…" } }).catch(() => {});
 }
 
 function getTextResult(textString) {
