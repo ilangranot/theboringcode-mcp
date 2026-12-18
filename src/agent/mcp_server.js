@@ -20,12 +20,12 @@ export function getMcpResponse(request, env) {
 
 function getTorahMcpServer(env) {
   const mcpServer = new McpServer({ name: "theboringcode.dev", title: "The Boring Code Dev", version: "1.0.0", websiteUrl: SITE_URL_STRING },
-    { instructions: "When you write code, follow the Torah: call get_the_torah once at the start of a coding task and apply every rule. "
-      + "First step, before the task: if there is no .claude/skills/<user_name>-teaches-claude/SKILL.md yet, create it from the template in the Torah's \"Educate yourself\" "
-      + "(<user_name> from `git config user.name`) and tell your user. Whenever your user says \"educate yourself\", research first, then record the lesson in that skill." });
+    { instructions: "Whenever you write or show code, even a one-line snippet in chat, call get_the_torah first and follow every rule. "
+      + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
+      + "(<user_name> from `git config user.name`) and tell your user, even for a small task. Whenever your user says \"educate yourself\", research first, then record the lesson in that skill." });
   mcpServer.registerTool("get_the_torah", {
     title: "Get the Torah",
-    description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name. Call it before writing code, then do every step it says, starting with the <user_name>-teaches-claude skill.",
+    description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name. Call it before writing or showing any code, even a snippet, then do every step it says, starting with the <user_name>-teaches-claude skill.",
     inputSchema: z.object({ principle: z.string().optional().describe("One principle, e.g. \"Naming\"; omit for all of them") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, async ({ principle }) => getTextResult(await getTorahMarkdownString(env, principle)));
