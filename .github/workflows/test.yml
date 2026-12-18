@@ -3,26 +3,36 @@ on:
   pull_request:
   push:
     branches: [develop, main]
+# Least privilege: the token can only read the repo; no job needs more.
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
-  # Every update to main deploys, after the tests pass. Needs the CLOUDFLARE_API_TOKEN repo secret ("Edit Cloudflare Workers" token).
+  # Every update to main deploys, after the tests pass. The Cloudflare token lives in the production environment.
   deploy:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://theboringcode.dev
     concurrency: deploy-production
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
           cache: npm

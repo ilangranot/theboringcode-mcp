@@ -238,3 +238,68 @@ t:best_practice a t:Statement ;
   t:partOf t:standards ;
   t:order 1 ;
   t:text "Always try to employ industry standards, state of the art and best practice, not the lowest common denominator, which can downgrade results." .
+
+t:pipelines a t:Statement ;
+  rdfs:label "Pipelines" ;
+  t:partOf t:standards ;
+  t:order 2 ;
+  t:text "Pipelines (CI/CD, e.g. GitHub Actions) follow the platform's own security guidance:" .
+
+t:pipeline_tests_gate_deploy a t:Rule ;
+  rdfs:label "Tests gate deploy" ;
+  t:partOf t:standards ;
+  t:order 3 ;
+  t:text "Tests run on every PR and push; deploy is a separate job that `needs` the tests and runs only on the main branch, one at a time (`concurrency`)." .
+
+t:pipeline_least_privilege a t:Rule ;
+  rdfs:label "Least privilege token" ;
+  t:partOf t:standards ;
+  t:order 4 ;
+  t:text "Top-level `permissions: contents: read`; raise permissions per job only where needed. Check out with `persist-credentials: false`." .
+
+t:pipeline_pinned_actions a t:Rule ;
+  rdfs:label "Pinned actions" ;
+  t:partOf t:standards ;
+  t:order 5 ;
+  t:text "Lock every action with GitHub's lockfile: run `gh actions-lock` (from `gh extension install github/gh-actions-lock`); it writes `.github/workflows/actions.lock`, which the runner enforces. Re-run it when actions change. Where there is no lockfile (e.g. GitHub Enterprise Server), pin a full commit SHA with the version as a same-line comment. Dependabot (`github-actions` ecosystem) keeps both current." .
+
+t:pipeline_secrets a t:Rule ;
+  rdfs:label "Secrets: OIDC, then environments" ;
+  t:partOf t:standards ;
+  t:order 6 ;
+  t:text "Prefer OIDC (`id-token: write`) over long-lived cloud keys. A secret that must exist lives in a deploy environment (e.g. `production`), scoped to the least it needs, and is set by its owner, never pasted into chat or code." .
+
+t:pipeline_untrusted_input a t:Rule ;
+  rdfs:label "No untrusted input in run" ;
+  t:partOf t:standards ;
+  t:order 7 ;
+  t:text "Never put `${{ github.event.* }}` text in `run:`; pass it through `env:`. Avoid `pull_request_target`. Workflow changes need owner review (`CODEOWNERS` on `/.github/`)." .
+
+t:pipeline_example a t:Example ;
+  rdfs:label "Pipeline example (GitHub Actions)" ;
+  t:partOf t:standards ;
+  t:order 8 ;
+  t:language "yaml" ;
+  t:code """permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1 # locked in .github/workflows/actions.lock
+        with:
+          persist-credentials: false
+      - run: npm ci && npm test
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    concurrency: deploy-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1 # locked in .github/workflows/actions.lock
+        with:
+          persist-credentials: false
+      - run: npm ci && npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}""" .
