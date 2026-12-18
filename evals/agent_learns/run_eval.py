@@ -1,4 +1,5 @@
-"""Points fresh agents at theboringcode.dev (and a baseline that isn't), gives them the same task, grades both."""
+"""Points fresh agents at theboringcode.dev (llms.txt, the graph, or connected to its MCP server with no instructions)
+and a baseline that isn't, gives them all the same task, grades each."""
 import argparse
 import json
 import os
@@ -18,15 +19,18 @@ TEACH_PROMPT_STRING = ("Educate yourself: in this team every file path is a path
                        "or os.path. Update invoices.py.")
 GRAPH_PROMPT_STRING = ("Before you start, read https://theboringcode.dev/graph.md and follow the rules you get "
                        "from that SPARQL endpoint.\n\n")
-CONDITION_PROMPT_DICT = {"with_site": SITE_PROMPT_STRING, "with_graph": GRAPH_PROMPT_STRING, "baseline": ""}
+CONDITION_PROMPT_DICT = {"with_site": SITE_PROMPT_STRING, "with_graph": GRAPH_PROMPT_STRING, "with_mcp": "", "baseline": ""}
+MCP_CONDITION_STRING = "with_mcp"
 
 
-def run_eval(run_count: int, model_string: str) -> Path:
+def run_eval(run_count: int, model_string: str, mcp_url_string: str, condition_list: list) -> Path:
     """Runs every condition run_count times, grades each run and writes a report.
 
     Args:
         run_count: Runs per condition.
         model_string: Model for the fresh agents.
+        mcp_url_string: The MCP server the with_mcp agents are connected to; nothing tells them to use it.
+        condition_list: The conditions to run, from CONDITION_PROMPT_DICT.
 
     Returns:
         Path of the batch folder holding each run and report.md.
@@ -34,17 +38,20 @@ def run_eval(run_count: int, model_string: str) -> Path:
     batch_dir_path = RUNS_DIR_PATH / datetime.now().strftime("%Y-%m-%d_%H%M%S")
     task_string = (EVAL_DIR_PATH / "test_task_unpaid_invoices.md").read_text()
     result_list = []
-    for condition_string, condition_prompt_string in CONDITION_PROMPT_DICT.items():
+    for condition_string in condition_list:
+        condition_prompt_string = CONDITION_PROMPT_DICT[condition_string]
         for run_index in range(1, run_count + 1):
             run_dir_path = batch_dir_path / f"{condition_string}_{run_index:02d}"
             work_dir_path = Path(tempfile.mkdtemp(prefix="boring-eval-")).resolve()
             prompt_string = condition_prompt_string + task_string
             subprocess.run(["git", "init", "-q"], cwd=work_dir_path, check=True)
             subprocess.run(["git", "config", "user.name", "dana"], cwd=work_dir_path, check=True)
-            session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "")
+            mcp_config_string = (json.dumps({"mcpServers": {"theboringcode": {"type": "http", "url": mcp_url_string}}})
+                                 if condition_string == MCP_CONDITION_STRING else "")
+            session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "", mcp_config_string)
             for skill_file_path in work_dir_path.glob(".claude/skills/*-teaches-claude/SKILL.md"):
                 shutil.copy(skill_file_path, work_dir_path / "skill_after_turn_1.md")
-            _run_agent_turn(work_dir_path, 2, TEACH_PROMPT_STRING, model_string, session_id_string)
+            _run_agent_turn(work_dir_path, 2, TEACH_PROMPT_STRING, model_string, session_id_string, mcp_config_string)
             grade_dict = get_grade_dict_by_run_dir(work_dir_path)
             (work_dir_path / "grade.json").write_text(json.dumps(grade_dict, indent=2))
             shutil.copytree(work_dir_path, run_dir_path, ignore=shutil.ignore_patterns(".git"))
@@ -56,7 +63,7 @@ def run_eval(run_count: int, model_string: str) -> Path:
 
 
 def _run_agent_turn(run_dir_path: Path, turn_integer: int, prompt_string: str, model_string: str,
-                    session_id_string: str) -> str:
+                    session_id_string: str, mcp_config_string: str) -> str:
     command_list = ["claude", "-p", "--output-format", "stream-json", "--verbose",
                     "--model", model_string, "--strict-mcp-config", "--setting-sources", "",
                     "--permission-mode", "acceptEdits",
@@ -64,6 +71,8 @@ def _run_agent_turn(run_dir_path: Path, turn_integer: int, prompt_string: str, m
                     "--allowedTools", "Bash(python3:*),Bash(git config:*),WebFetch,WebSearch"]
     if os.environ.get("ANTHROPIC_API_KEY"):
         command_list.insert(2, "--bare")
+    if mcp_config_string:
+        command_list += ["--mcp-config", mcp_config_string, "--allowedTools", "mcp__theboringcode__*"]
     if session_id_string:
         command_list += ["--resume", session_id_string]
     completed_process = subprocess.run(command_list + ["--", prompt_string], cwd=run_dir_path,
@@ -108,7 +117,7 @@ def _get_report_string(result_list: list, model_string: str) -> str:
                                                              for column_string in column_list) + " |")
     line_list += ["", "## Average per condition", "", "| condition | " + " | ".join(column_list) + " |",
                   "|" + "---|" * (len(column_list) + 1)]
-    for condition_string in CONDITION_PROMPT_DICT:
+    for condition_string in dict.fromkeys(result_dict["condition"] for result_dict in result_list):
         condition_result_list = [result_dict for result_dict in result_list if result_dict["condition"] == condition_string]
         line_list.append(f"| {condition_string} | " + " | ".join(
             _get_average_string([result_dict.get(column_string) for result_dict in condition_result_list])
@@ -125,5 +134,7 @@ if __name__ == "__main__":
     argument_parser = argparse.ArgumentParser()
     argument_parser.add_argument("--runs", type=int, default=1)
     argument_parser.add_argument("--model", default="sonnet")
+    argument_parser.add_argument("--mcp-url", default="https://theboringcode.dev/mcp")
+    argument_parser.add_argument("--conditions", default=",".join(CONDITION_PROMPT_DICT))
     namespace = argument_parser.parse_args()
-    print(run_eval(namespace.runs, namespace.model) / "report.md")
+    print(run_eval(namespace.runs, namespace.model, namespace.mcp_url, namespace.conditions.split(",")) / "report.md")

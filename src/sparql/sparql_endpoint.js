@@ -34,17 +34,23 @@ export async function getSparqlResponse(request, env) {
   }
 }
 
+/**
+ * Gets the Torah graph (ontology.ttl + torah.ttl), loaded once per isolate.
+ *
+ * @param {object} env Worker env with the ASSETS binding
+ * @returns {Promise<Store>} the Oxigraph store
+ */
+export function getTorahStore(env) {
+  torahStorePromise ??= getLoadedTorahStore(env).catch((error) => { torahStorePromise = undefined; throw error; });
+  return torahStorePromise;
+}
+
 async function getQueryStringFromRequest(request) {
   if (request.method === "GET") return new URL(request.url).searchParams.get("query");
   if (request.method !== "POST") return null;
   const contentTypeString = request.headers.get("content-type") || "";
   if (contentTypeString.startsWith("application/sparql-query")) return request.text();
   return (await request.formData()).get("query");
-}
-
-function getTorahStore(env) {
-  torahStorePromise ??= getLoadedTorahStore(env).catch((error) => { torahStorePromise = undefined; throw error; });
-  return torahStorePromise;
 }
 
 async function getLoadedTorahStore(env) {
