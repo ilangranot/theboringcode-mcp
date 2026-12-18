@@ -1,10 +1,11 @@
 // MCP server (2026-07-28, Streamable HTTP, stateless): an agent connects and gets the Torah as tools, a resource and a prompt.
-// /mcp is anonymous (our Anthropic key, if set); /mcp/account is signed in with OAuth and runs on the user's own key.
+// /mcp is anonymous (our Anthropic key, if set); /mcp/account is signed in with OAuth and runs on the user's own key, or on their free trial.
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString } from "./torah_source.js";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
-import { getAgentReplyString } from "./torah_agent.js";
+import { getAgentReplyDict } from "./torah_agent.js";
+import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -17,16 +18,17 @@ const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
  *
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
- * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null}} [accountDict] the signed-in account; omit for anonymous
+ * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}} [accountDict] the signed-in account; omit for anonymous
  * @returns {Promise<Response>} the MCP response
  */
 export function getMcpResponse(request, env, accountDict) {
   const callerDict = accountDict ? {
     rateKeyString: `user:${accountDict.userIdInteger}`,
-    apiKeyString: accountDict.apiKeyString,
-    fallbackNoteString: accountDict.apiKeyString
-      ? "(free-fallback mode: your Anthropic key didn't answer; deterministic review only)"
-      : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved; add one at ${SITE_URL_STRING}/account)`,
+    apiKeyString: accountDict.apiKeyString || accountDict.trialApiKeyString,
+    trialUserIdInteger: !accountDict.apiKeyString && accountDict.trialApiKeyString ? accountDict.userIdInteger : null,
+    fallbackNoteString: accountDict.apiKeyString || accountDict.trialApiKeyString
+      ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
+      : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved and no free trial left; add a key at ${SITE_URL_STRING}/account)`,
   } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
   return createMcpHandler(() => getTorahMcpServer(env, callerDict), { responseMode: "auto" }).fetch(request);
 }
@@ -84,8 +86,10 @@ async function getAnswerString(env, callerDict, ctx, { messageString, diffString
   if (!isAllowed || !callerDict.apiKeyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyString = await getAgentReplyString(env, messageString, diffString, callerDict.apiKeyString, [], effortString).catch(() => null);
-    return replyString || `${fallbackString}\n${callerDict.fallbackNoteString}`;
+    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString).catch(() => null);
+    if (!replyDict?.replyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+    const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
+    return isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString;
   } finally {
     clearInterval(progressIntervalId);
   }

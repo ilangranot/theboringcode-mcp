@@ -26,10 +26,10 @@ The Torah:
  * @param {string} [apiKeyString] the Anthropic key to use: a customer's own, or by default ours
  * @param {Array<{role: string, content: string}>} [historyMessageList] earlier turns of the conversation, oldest first
  * @param {string} [effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
- * @returns {Promise<string|null>} the agent's reply, or null when no API key is set (free-fallback mode: use the deterministic review)
+ * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message and diff together exceed 200,000 characters
  */
-export async function getAgentReplyString(env, messageString, diffString, apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium") {
+export async function getAgentReplyDict(env, messageString, diffString, apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium") {
   if (!apiKeyString) return null;
   if (messageString.length + diffString.length > MAX_INPUT_CHARACTER_INTEGER) throw new Error("Too long: send at most 200,000 characters at a time.");
   const findingString = diffString ? getReviewReportString(getReviewFindingList(diffString)) || "Deterministic review: no findings." : "";
@@ -42,6 +42,6 @@ export async function getAgentReplyString(env, messageString, diffString, apiKey
     system: [{ type: "text", text: AGENT_BRIEF_STRING + await getTorahMarkdownString(env), cache_control: { type: "ephemeral" } }],
     messages: [...historyMessageList, { role: "user", content: [messageString && `<message>\n${messageString}\n</message>`, diffString && `<diff>\n${diffString}\n</diff>`, findingString].filter(Boolean).join("\n\n") }],
   });
-  if (response.stop_reason === "refusal") return `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim();
-  return response.content.filter((block) => block.type === "text").map((block) => block.text).join("\n").trim();
+  if (response.stop_reason === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage: response.usage };
+  return { replyString: response.content.filter((block) => block.type === "text").map((block) => block.text).join("\n").trim(), usage: response.usage };
 }
