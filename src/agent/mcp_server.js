@@ -6,6 +6,7 @@ import { getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getAgentReplyDict } from "./torah_agent.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
+import { addInteractionDataPoint } from "./agent_analytics.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -24,12 +25,13 @@ const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 export function getMcpResponse(request, env, accountDict) {
   const callerDict = accountDict ? {
     rateKeyString: `user:${accountDict.userIdInteger}`,
+    callerString: accountDict.apiKeyString ? "own_key" : accountDict.trialApiKeyString ? "trial" : "no_key",
     apiKeyString: accountDict.apiKeyString || accountDict.trialApiKeyString,
     trialUserIdInteger: !accountDict.apiKeyString && accountDict.trialApiKeyString ? accountDict.userIdInteger : null,
     fallbackNoteString: accountDict.apiKeyString || accountDict.trialApiKeyString
       ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
       : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved and no free trial left; add a key at ${SITE_URL_STRING}/account)`,
-  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
+  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", callerString: "anonymous", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
   return createMcpHandler(() => getTorahMcpServer(env, callerDict), { responseMode: "auto" }).fetch(request);
 }
 
@@ -44,32 +46,32 @@ function getTorahMcpServer(env, callerDict) {
     description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name.",
     inputSchema: z.object({ principle: z.string().optional().describe("One principle, e.g. \"Naming\"; omit for all of them") }),
     annotations: { title: "Get the Torah", readOnlyHint: true, openWorldHint: false },
-  }, async ({ principle }) => getTextResult(await getTorahMarkdownString(env, principle)));
+  }, getCountedToolHandler(env, callerDict, "get_the_torah", async ({ principle }) => getTextResult(await getTorahMarkdownString(env, principle))));
   mcpServer.registerTool("list_principles", {
     title: "List the principles",
     description: "Returns the Torah's principles in reading order.",
     inputSchema: z.object({}),
     annotations: { title: "List the principles", readOnlyHint: true, openWorldHint: false },
-  }, async () => getTextResult((await getPrincipleDictList(env)).map((dict) => `- ${dict.titleString}`).join("\n")));
+  }, getCountedToolHandler(env, callerDict, "list_principles", async () => getTextResult((await getPrincipleDictList(env)).map((dict) => `- ${dict.titleString}`).join("\n"))));
   mcpServer.registerTool("query_the_torah", {
     title: "Query the Torah graph",
     description: `Runs a read-only SPARQL 1.1 SELECT or ASK query over the Torah graph and returns SPARQL JSON results. Vocabulary: ${SITE_URL_STRING}/ontology/ontology.ttl; example queries: ${SITE_URL_STRING}/graph.md`,
     inputSchema: z.object({ query: z.string().describe("A SPARQL SELECT or ASK query") }),
     annotations: { title: "Query the Torah graph", readOnlyHint: true, openWorldHint: false },
-  }, async ({ query }) => getTextResult(await getSparqlResultJsonString(env, query)));
+  }, getCountedToolHandler(env, callerDict, "query_the_torah", async ({ query }) => getTextResult(await getSparqlResultJsonString(env, query))));
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. Takes a `git diff` (new files included). Nothing is stored.",
     inputSchema: z.object({ diff: z.string().max(1000000).describe("A unified diff of the changes, e.g. the output of `git diff`") }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: false },
-  }, async ({ diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { messageString: "Review my changes.", diffString: diff, effortString: "low",
+  }, async ({ diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString: diff, effortString: "low",
     fallbackString: getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on." })));
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
     description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a diff.",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss") }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: false },
-  }, async ({ message, diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { messageString: message, diffString: diff || "", effortString: "medium",
+  }, async ({ message, diff }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString: diff || "", effortString: "medium",
     fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
@@ -81,18 +83,33 @@ function getTorahMcpServer(env, callerDict) {
   return mcpServer;
 }
 
-async function getAnswerString(env, callerDict, ctx, { messageString, diffString, effortString, fallbackString }) {
+async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, effortString, fallbackString }) {
+  const startMillisecondInteger = Date.now();
+  const addDataPoint = (outcomeString, usage) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, startMillisecondInteger });
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
-  if (!isAllowed || !callerDict.apiKeyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+  if (!isAllowed || !callerDict.apiKeyString) {
+    addDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
+    return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+  }
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
     const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString).catch(() => null);
+    addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage);
     if (!replyDict?.replyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
     const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
     return isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString;
   } finally {
     clearInterval(progressIntervalId);
   }
+}
+
+function getCountedToolHandler(env, callerDict, toolString, toolHandler) {
+  return async (argumentDict, ctx) => {
+    const startMillisecondInteger = Date.now();
+    const result = await toolHandler(argumentDict, ctx);
+    addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString: "tool", startMillisecondInteger });
+    return result;
+  };
 }
 
 function sendProgress(ctx) {
