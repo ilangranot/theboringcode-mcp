@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.theboringcode/theboringcode",
+  "title": "The Boring Code",
+  "description": "Rules for boring code (naming, minimal LOC, structure, docs) and a review of every code change.",
+  "websiteUrl": "https://theboringcode.dev",
+  "repository": { "url": "https://github.com/ilangranot/theboringcode-dev", "source": "github" },
+  "version": "1.0.0",
+  "remotes": [
+    { "type": "streamable-http", "url": "https://theboringcode.dev/mcp" }
+  ]
+}

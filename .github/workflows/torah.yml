@@ -1,0 +1,16 @@
+name: torah review
+on:
+  pull_request:
+# Least privilege: annotations need no write access.
+permissions:
+  contents: read
+jobs:
+  torah:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Our own action, from this checkout: the same review customers get.
+      - uses: ./
