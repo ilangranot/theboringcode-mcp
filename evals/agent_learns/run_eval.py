@@ -46,7 +46,7 @@ def run_eval(run_count: int, model_string: str, mcp_url_string: str, condition_l
             prompt_string = condition_prompt_string + task_string
             subprocess.run(["git", "init", "-q"], cwd=work_dir_path, check=True)
             subprocess.run(["git", "config", "user.name", "dana"], cwd=work_dir_path, check=True)
-            mcp_config_string = (json.dumps({"mcpServers": {"theboringcode": {"type": "http", "url": mcp_url_string}}})
+            mcp_config_string = (json.dumps({"mcpServers": {"theboringcode": {"type": "http", "url": mcp_url_string, "headers": {"Cookie": "tbc_notrack=1"}}}})
                                  if condition_string == MCP_CONDITION_STRING else "")
             session_id_string = _run_agent_turn(work_dir_path, 1, prompt_string, model_string, "", mcp_config_string)
             for skill_file_path in work_dir_path.glob(".claude/skills/*-teaches-claude/SKILL.md"):

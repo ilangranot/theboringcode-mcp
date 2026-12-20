@@ -13,10 +13,10 @@ t:test_rule_2 a t:Rule ; rdfs:label "Rule 2" ; t:partOf t:test_principle ; t:ord
 t:test_example a t:Example ; rdfs:label "Example" ; t:partOf t:test_principle ; t:order 4 ; t:language "java" ; t:code "int someInteger = 1;" .
 `;
 
-test("the real Torah conforms to shapes.ttl and renders 6 principles in order", async () => {
+test("the real Torah conforms to shapes.ttl and renders 7 principles in order", async () => {
   const principleMarkdownList = getPrincipleMarkdownList(await getValidTorahStore());
   assert.deepEqual(principleMarkdownList.map(({ fileNameString }) => fileNameString),
-    ["00_educate_yourself.md", "01_naming.md", "02_minimal_loc.md", "03_structure.md", "04_docs.md", "05_standards.md"]);
+    ["00_educate_yourself.md", "01_naming.md", "02_minimal_loc.md", "03_structure.md", "04_docs.md", "05_standards.md", "06_work_to_completion.md"]);
   principleMarkdownList.forEach(({ markdownString }) => assert.match(markdownString, /^## .+\n\n[\s\S]+\n$/));
 });
 
