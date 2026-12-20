@@ -5,6 +5,7 @@ import { getReviewOutcomeDict } from "../src/agent/review_outcome.js";
 
 test("an answer starting with Clean is clean with no findings", () => {
   assert.deepEqual(getReviewOutcomeDict("  Clean: no Torah findings. Go on."), { reviewFindingCountInteger: 0, isCleanReview: true });
+  assert.deepEqual(getReviewOutcomeDict("Clean: no Torah findings.\n1. Open the pull request.\n2. Move the story to In Review."), { reviewFindingCountInteger: 0, isCleanReview: true });
 });
 
 test("three numbered findings count three, and indented sub-items don't count", () => {
