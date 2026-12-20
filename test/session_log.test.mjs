@@ -1,4 +1,4 @@
-// Session log: one row per session with its metadata, never its contents; pages and static files are left to GA.
+// Session log: one row per session with its metadata, never its contents, and the same request as one Grafana data point; static files are not logged.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -8,7 +8,7 @@ const SITE_URL_STRING = "https://theboringcode.dev";
 const TEST_SECRET_DIFF_STRING = "+const testSecretContentString = 'never logged';";
 
 test("an MCP tool call logs method, tool, client, caller, usage, IP and whether it is ours, but not the diff or the answer", async () => {
-  const { env, ctx, insertList, waitPromiseList } = getTestHarnessDict();
+  const { env, ctx, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
   const request = new Request(`${SITE_URL_STRING}/mcp?notrack`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7", "User-Agent": "claude-code/9.9" },
@@ -28,10 +28,11 @@ test("an MCP tool call logs method, tool, client, caller, usage, IP and whether 
   assert.deepEqual([rowDict.ip, rowDict.user_agent, rowDict.status], ["203.0.113.7", "claude-code/9.9", 200]);
   assert.equal(rowDict.is_notrack, 1);
   assert.ok(!JSON.stringify(insertList).includes("never logged"));
+  assert.deepEqual(dataPointList.at(-1).blobs, ["mcp", "/mcp", "", "", "notrack", "person", "tools/call", "review_code_changes", "claude-code"]);
 });
 
 test("a signed-in account call logs the user; an HTML page is a page view; a Markdown fetch is an agent fetch; a stylesheet logs nothing", async () => {
-  const { env, ctx, insertList, waitPromiseList } = getTestHarnessDict();
+  const { env, ctx, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
   const responseList = [];
   responseList.push(await getLoggedResponse(new Request(`${SITE_URL_STRING}/api/me`, { headers: { Cookie: "tbc_session=abc" } }), env, ctx, async () => new Response("{}")));
   responseList.push(await getLoggedResponse(new Request(`${SITE_URL_STRING}/`), env, ctx, async () => new Response("<html>", { headers: { "Content-Type": "text/html" } })));
@@ -40,6 +41,7 @@ test("a signed-in account call logs the user; an HTML page is a page view; a Mar
   await Promise.all(responseList.map((response) => response.text()));
   await Promise.all(waitPromiseList);
   assert.deepEqual(insertList.map((rowDict) => [rowDict.session_type, rowDict.user_id]).sort(), [["account_api", 42], ["agent_fetch", null], ["page_view", null]]);
+  assert.deepEqual(dataPointList.map((dataPoint) => dataPoint.blobs[0]).sort(), ["account_api", "agent_fetch", "page_view"]);
 });
 
 test("an account's usage counts its chats and MCP tool calls that went through, with tokens, and nobody else's", async () => {
@@ -63,8 +65,9 @@ test("an account's usage counts its chats and MCP tool calls that went through, 
 
 function getTestHarnessDict() {
   const insertList = [];
+  const dataPointList = [];
   const waitPromiseList = [];
-  const env = { DB: { prepare: (sqlString) => ({
+  const env = { STATS_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) }, DB: { prepare: (sqlString) => ({
     bind: (...valueList) => ({
       first: async () => (sqlString.startsWith("SELECT user_id") ? { user_id: 42 } : null),
       run: async () => {
@@ -75,5 +78,5 @@ function getTestHarnessDict() {
     run: async () => {},
   }) } };
   const ctx = { waitUntil: (promise) => waitPromiseList.push(promise) };
-  return { env, ctx, insertList, waitPromiseList };
+  return { env, ctx, insertList, dataPointList, waitPromiseList };
 }

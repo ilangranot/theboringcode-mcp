@@ -2,8 +2,10 @@
 // what it called, tokens, time and outcome (IP, user agent and location included). Never what was sent or answered: no request or response bodies,
 // query strings or cookie values are stored.
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
+// Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
 import { getTokenHashString } from "../account/account_crypto.js";
 import { isNotrackRequest } from "../tracking/notrack.js";
+import { addRequestDataPoint } from "../stats/request_stats.js";
 
 const SESSION_TYPE_BY_PATH_DICT = { "/mcp": "mcp", "/mcp/account": "mcp_account", "/review": "review", "/sparql": "sparql", "/authorize": "oauth_authorize", "/oauth/token": "oauth_token", "/oauth/register": "oauth_register" };
 const AGENT_FETCH_CONTENT_TYPE_REGEX = /^text\/(markdown|plain|turtle)/;
@@ -20,10 +22,10 @@ const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTE
 let schemaPromise;
 
 /**
- * Gets the response and, for a session, adds its row to session_log once the response body has been sent, so streamed MCP answers count in full.
+ * Gets the response and, for a session, adds its row to session_log and its Grafana data point once the response body has been sent, so streamed MCP answers count in full.
  *
  * @param {Request} request the HTTP request
- * @param {object} env Worker env with DB
+ * @param {object} env Worker env with DB and STATS_ANALYTICS
  * @param {ExecutionContext} ctx the request's context: waitUntil for the write; props (signed-in MCP user) and auth (OAuth client) as the OAuth provider sets them;
  *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome and Anthropic usage;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
@@ -37,12 +39,21 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
   const mcpDictPromise = getMcpDict(request);
   const response = await getResponse();
   const sessionTypeString = getSessionTypeString(new URL(request.url), response);
-  if (!sessionTypeString || !env.DB) return response;
-  const addSessionRowForResponse = async () => addSessionRow(env, request, response, {
-    sessionTypeString, startMillisecondInteger, sessionDict, mcpDict: await mcpDictPromise,
-    userIdInteger: await getUserIdIntegerFrom(env, request, response, ctx),
-    oauthClientIdString: ctx.auth?.clientId,
-  }).catch((error) => console.error("session_log:", error.message));
+  if (!sessionTypeString) return response;
+  const addSessionRowForResponse = async () => {
+    try {
+      const mcpDict = await mcpDictPromise;
+      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict });
+      if (!env.DB) return;
+      await addSessionRow(env, request, response, {
+        sessionTypeString, startMillisecondInteger, sessionDict, mcpDict,
+        userIdInteger: await getUserIdIntegerFrom(env, request, response, ctx),
+        oauthClientIdString: ctx.auth?.clientId,
+      });
+    } catch (error) {
+      console.error("session_log:", error.message);
+    }
+  };
   if (sessionDict.isLoggedBeforeResponse) {
     await addSessionRowForResponse();
     return response;
