@@ -1,14 +1,19 @@
-// MCP tools with a pull request URL: the server fetches the diff and files and merges them with what the agent sent (GitHub and the agent stubbed).
+// MCP tools: pull request URLs merged with what the agent sent, `message` passed through, and TBC's memory per signed-in user (GitHub and the agent stubbed, D1 on SQLite).
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 // The real regex, from a copy of the module the mock below does not replace.
 const { PULL_REQUEST_URL_REGEX } = await import("../src/agent/github_pull_request.js?unmocked");
 let agentCallDict;
+let agentMessageString;
+let agentMemoryString;
 mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
-mock.module("../src/agent/torah_agent.js", { namedExports: { getAgentReplyDict: async (env, messageString, diffString, apiKeyString, historyMessageList, effortString, fileDictList) => {
+mock.module("../src/agent/torah_agent.js", { namedExports: { getAgentReplyDict: async (env, messageString, diffString, apiKeyString, historyMessageList, effortString, fileDictList, memoryString) => {
   agentCallDict = { diffString, fileDictList };
+  agentMessageString = messageString;
+  agentMemoryString = memoryString;
   return { replyString: "Reviewed.", usage: {} };
 } } });
 mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUEST_URL_REGEX, getPullRequestDict: async (pullRequestUrlString) => {
@@ -17,10 +22,13 @@ mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUES
 } } });
 const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 
-async function getConnectedClient() {
-  const env = { ANTHROPIC_API_KEY: "sk-ant-test-key" };
+const { testDatabase, DB } = getSqliteD1Dict();
+const getAccountDict = (userIdInteger) => ({ userIdInteger, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null });
+const env = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB };
+
+async function getConnectedClient(accountDict = null) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });
-  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("https://theboringcode.dev/mcp"), { fetch: (url, init) => getMcpResponse(new Request(url, init), env) }));
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("https://theboringcode.dev/mcp"), { fetch: (url, init) => getMcpResponse(new Request(url, init), env, accountDict) }));
   return mcpClient;
 }
 
@@ -48,5 +56,35 @@ test("an unreadable pull request, a bad URL, or neither diff nor pullRequestUrl 
   const neitherResult = await mcpClient.callTool({ name: "review_code_changes", arguments: {} });
   assert.equal(neitherResult.isError, true);
   assert.match(neitherResult.content[0].text, /Send `diff` or `pullRequestUrl`/);
+  await mcpClient.close();
+});
+
+test("a signed-in user's second call gets the first round as <memory>; another user gets none; an anonymous caller is not remembered", async () => {
+  const mcpClient = await getConnectedClient(getAccountDict(7));
+  await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "first diff" } });
+  assert.equal(agentMemoryString, "");
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Second question" } });
+  assert.match(agentMemoryString, /<round at="[^"]+" tool="review_code_changes">\n<message>\nReview my changes\.\n<\/message>\n<diff>\nfirst diff\n<\/diff>\n<answer>\nReviewed\.\n<\/answer>\n<\/round>/);
+  await mcpClient.close();
+  const otherClient = await getConnectedClient(getAccountDict(8));
+  await otherClient.callTool({ name: "review_code_changes", arguments: { diff: "other diff" } });
+  assert.equal(agentMemoryString, "");
+  await otherClient.close();
+  const getRowCountInteger = () => testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM tbc_memory").get().rowCount;
+  const rowCountBeforeInteger = getRowCountInteger();
+  const anonymousClient = await getConnectedClient();
+  await anonymousClient.callTool({ name: "review_code_changes", arguments: { diff: "anon diff" } });
+  await anonymousClient.callTool({ name: "review_code_changes", arguments: { diff: "anon diff 2" } });
+  assert.equal(agentMemoryString, "");
+  assert.equal(getRowCountInteger(), rowCountBeforeInteger);
+  await anonymousClient.close();
+});
+
+test("review_code_changes passes `message` to the agent in place of the fixed sentence", async () => {
+  const mcpClient = await getConnectedClient();
+  await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "d", message: "I fixed 1 and 2; declined 3 because X" } });
+  assert.equal(agentMessageString, "I fixed 1 and 2; declined 3 because X");
+  await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "d" } });
+  assert.equal(agentMessageString, "Review my changes.");
   await mcpClient.close();
 });

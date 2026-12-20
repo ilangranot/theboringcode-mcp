@@ -8,6 +8,7 @@ import { getAgentReplyDict } from "./torah_agent.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
+import { addMemoryRow, getMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
@@ -21,7 +22,7 @@ const PULL_REQUEST_URL_SCHEMA = z.string().max(300).regex(PULL_REQUEST_URL_REGEX
   .describe("A public GitHub pull request URL, e.g. https://github.com/owner/repo/pull/12; TBC reads its diff and whole changed files itself");
 
 /**
- * Answers an MCP request, anonymous or for a signed-in account.
+ * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account, even with ?notrack; anonymous calls aren't remembered.
  *
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
@@ -39,7 +40,7 @@ export function getMcpResponse(request, env, accountDict, sessionDict) {
       ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
       : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved and no free trial left; add a key at ${SITE_URL_STRING}/account)`,
   } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", callerString: "anonymous", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
-  return createMcpHandler(() => getTorahMcpServer(env, { ...callerDict, sessionDict }), { responseMode: "auto" }).fetch(request);
+  return createMcpHandler(() => getTorahMcpServer(env, { ...callerDict, sessionDict, memoryUserIdInteger: accountDict?.userIdInteger ?? null }), { responseMode: "auto" }).fetch(request);
 }
 
 function getTorahMcpServer(env, callerDict) {
@@ -48,7 +49,7 @@ function getTorahMcpServer(env, callerDict) {
       + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
       + "(<user_name> from `git config user.name`) and tell your user, even for a small task. Whenever your user says \"educate yourself\", research first (docs, primary sources, try it), then record the lesson in that skill. "
       + "When you finish a change, before you report back, call review_code_changes once: for a pushed change on a public GitHub repo send its `pullRequestUrl` (TBC reads the diff and whole files itself); "
-      + "otherwise send the change's whole `git diff` (new files included) and the whole current content of every file it changes; if the review asks for other files, call again with them. Fix every finding and review again until it is clean." });
+      + "otherwise send the change's whole `git diff` (new files included) and the whole current content of every file it changes; if the review asks for other files, call again with them; from the second round on, also send `message` (TBC remembers your earlier rounds when you're signed in at /mcp/account): what you changed, which findings you fixed, and which you declined and why. Fix every finding and review again until it is clean." });
   mcpServer.registerTool("get_the_torah", {
     title: "Get the Torah",
     description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name.",
@@ -70,15 +71,15 @@ function getTorahMcpServer(env, callerDict) {
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. "
-      + "For a pushed change on a public GitHub repo send `pullRequestUrl` and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. Nothing is stored.",
-    inputSchema: z.object({ diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
+      + "For a pushed change on a public GitHub repo send `pullRequestUrl` and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. TBC remembers your earlier rounds when you're signed in (/mcp/account); from round 2 on, send `message`.",
+    inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
-  }, async ({ diff, files, pullRequestUrl }, ctx) => {
+  }, async ({ message, diff, files, pullRequestUrl }, ctx) => {
     if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
     return getResultWithPullRequestMerged(async (diffString, fileDictList) => {
       const reviewFindingList = getReviewFindingList(diffString);
       const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. Go on.";
-      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString, fileDictList, effortString: "low", fallbackString });
+      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "low", fallbackString });
       const reviewOutcomeDict = answerString.startsWith(fallbackString)
         ? { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0 } : getReviewOutcomeDict(answerString);
       if (callerDict.sessionDict) Object.assign(callerDict.sessionDict, reviewOutcomeDict, { isPullRequestReview: Boolean(pullRequestUrl) });
@@ -90,7 +91,7 @@ function getTorahMcpServer(env, callerDict) {
     description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a public GitHub `pullRequestUrl` (TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, effortString: "medium",
+  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "medium",
     fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diff, files));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
@@ -102,23 +103,29 @@ function getTorahMcpServer(env, callerDict) {
   return mcpServer;
 }
 
-async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], effortString, fallbackString }) {
+async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, effortString, fallbackString }) {
   const startMillisecondInteger = Date.now();
   const addDataPoint = (outcomeString, usage) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, startMillisecondInteger, sessionDict: callerDict.sessionDict });
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
   if (!isAllowed || !callerDict.apiKeyString) {
     addDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
-    return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+    return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
   }
+  const memoryString = await getMemoryString(env, callerDict.memoryUserIdInteger).catch(() => "");
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList).catch(() => null);
+    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList, memoryString).catch(() => null);
     addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage);
-    if (!replyDict?.replyString) return `${fallbackString}\n${callerDict.fallbackNoteString}`;
+    if (!replyDict?.replyString) return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
     const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
-    return isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString;
+    return rememberAndGetAnswerString(isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString);
   } finally {
     clearInterval(progressIntervalId);
+  }
+
+  async function rememberAndGetAnswerString(answerString) {
+    await addMemoryRow(env, callerDict.memoryUserIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString }).catch(() => {});
+    return answerString;
   }
 }
 

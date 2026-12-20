@@ -1,0 +1,83 @@
+// TBC's memory per user, in a real SQLite: round trip, caps, isolation, expiry and deletion.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString } from "../src/agent/tbc_memory.js";
+import { getSqliteD1Dict } from "./sqlite_d1.mjs";
+
+const { testDatabase, DB } = getSqliteD1Dict();
+const env = { DB };
+const HOUR_MILLISECOND_INTEGER = 3600000;
+let userNumberInteger = 0;
+
+const getNewUserIdInteger = () => ++userNumberInteger;
+const getRoundDict = (messageString, answerString = "answer") => ({ toolString: "review_code_changes", messageString, diffString: "diff body", answerString, pullRequestUrlString: "https://github.com/o/r/pull/1" });
+const getRowCountInteger = (userIdInteger) => testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM tbc_memory WHERE user_id = ?").get(userIdInteger).rowCount;
+
+test("a round comes back as a round block, newest first", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, userIdInteger, getRoundDict("first message"));
+  await addMemoryRow(env, userIdInteger, getRoundDict("second message"));
+  const memoryString = await getMemoryString(env, userIdInteger);
+  assert.match(memoryString, /^<round at="[^"]+" tool="review_code_changes">\n<message>\nsecond message\n<\/message>\n<diff>\ndiff body\n<\/diff>\n<pull_request>\nhttps:\/\/github.com\/o\/r\/pull\/1\n<\/pull_request>\n<answer>\nanswer\n<\/answer>\n<\/round>\n<round /);
+  assert.ok(memoryString.indexOf("second message") < memoryString.indexOf("first message"));
+});
+
+test("message, diff and answer are cut to 4,000, 8,000 and 8,000 characters", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, userIdInteger, { toolString: "talk_to_theboringcode", messageString: "m".repeat(5000), diffString: "d".repeat(9000), answerString: "a".repeat(9000) });
+  const rowDict = testDatabase.prepare("SELECT * FROM tbc_memory WHERE user_id = ?").get(userIdInteger);
+  assert.deepEqual([rowDict.message.length, rowDict.diff_excerpt.length, rowDict.answer.length, rowDict.pull_request_url], [4000, 8000, 8000, null]);
+});
+
+test("at most 8 rounds come back, the newest ones", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  for (let roundInteger = 1; roundInteger <= 10; roundInteger++) await addMemoryRow(env, userIdInteger, getRoundDict(`round ${roundInteger}x`));
+  const memoryString = await getMemoryString(env, userIdInteger);
+  assert.equal(memoryString.match(/<round /g).length, 8);
+  assert.ok(memoryString.includes("round 10x") && memoryString.includes("round 3x") && !memoryString.includes("round 2x"));
+});
+
+test("at most 40,000 characters come back, dropping the oldest", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  for (let roundInteger = 1; roundInteger <= 6; roundInteger++) await addMemoryRow(env, userIdInteger, getRoundDict(`round ${roundInteger}x`, "a".repeat(8000)));
+  const memoryString = await getMemoryString(env, userIdInteger);
+  assert.ok(memoryString.length <= 40000);
+  assert.equal(memoryString.match(/<round /g).length, 4);
+  assert.ok(memoryString.includes("round 6x") && !memoryString.includes("round 1x"));
+});
+
+test("a user sees only their own rounds; no rows or no user id give an empty string", async () => {
+  const firstIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, firstIdInteger, getRoundDict("mine"));
+  assert.equal(await getMemoryString(env, getNewUserIdInteger()), "");
+  assert.equal(await getMemoryString(env, null), "");
+  assert.ok((await getMemoryString(env, firstIdInteger)).includes("mine"));
+});
+
+test("rounds older than 24 hours are not remembered", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, userIdInteger, getRoundDict("old"));
+  testDatabase.prepare("UPDATE tbc_memory SET created_at = ? WHERE user_id = ?").run(new Date(Date.now() - 25 * HOUR_MILLISECOND_INTEGER).toISOString(), userIdInteger);
+  assert.equal(await getMemoryString(env, userIdInteger), "");
+});
+
+test("deleteExpiredMemory removes only rows older than 30 days; deleteMemoryByUserId removes one user's rows", async () => {
+  const expiredIdInteger = getNewUserIdInteger();
+  const keptIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, expiredIdInteger, getRoundDict("expired"));
+  await addMemoryRow(env, keptIdInteger, getRoundDict("kept"));
+  testDatabase.prepare("UPDATE tbc_memory SET created_at = ? WHERE user_id = ?").run(new Date(Date.now() - 30 * 24 * HOUR_MILLISECOND_INTEGER - 1000).toISOString(), expiredIdInteger);
+  await deleteExpiredMemory(env);
+  assert.equal(getRowCountInteger(expiredIdInteger), 0);
+  assert.equal(getRowCountInteger(keptIdInteger), 1);
+  await deleteMemoryByUserId(env, keptIdInteger);
+  assert.equal(getRowCountInteger(keptIdInteger), 0);
+});
+
+test("a null user id or a missing DB writes nothing", async () => {
+  await addMemoryRow(env, null, getRoundDict("nobody"));
+  const userIdInteger = getNewUserIdInteger();
+  await addMemoryRow({}, userIdInteger, getRoundDict("no db"));
+  assert.equal(getRowCountInteger(userIdInteger), 0);
+  assert.equal(await getMemoryString(env, null), "");
+});
