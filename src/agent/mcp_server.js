@@ -7,6 +7,7 @@ import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getAgentReplyDict } from "./torah_agent.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
+import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -15,6 +16,8 @@ const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review onl
 const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 const FILE_LIST_SCHEMA = z.array(z.object({ pathString: z.string().max(1000).regex(/^[^"<>]+$/), contentString: z.string().max(1000000) })).max(100).optional()
   .describe("The whole current content of every file the diff changes, and any other file the review asked for");
+const PULL_REQUEST_URL_SCHEMA = z.string().max(300).regex(PULL_REQUEST_URL_REGEX).optional()
+  .describe("A public GitHub pull request URL, e.g. https://github.com/owner/repo/pull/12; TBC reads its diff and whole changed files itself");
 
 /**
  * Answers an MCP request, anonymous or for a signed-in account.
@@ -43,8 +46,8 @@ function getTorahMcpServer(env, callerDict) {
     { instructions: "Once per session, before your first code (even a one-line snippet in chat), call get_the_torah, then do every step it says and follow every rule, docs on every public method included. "
       + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
       + "(<user_name> from `git config user.name`) and tell your user, even for a small task. Whenever your user says \"educate yourself\", research first (docs, primary sources, try it), then record the lesson in that skill. "
-      + "When you finish a change, before you report back, call review_code_changes once with the change's whole `git diff` (new files included) and the whole current content of every file it changes; "
-      + "if the review asks for other files, call again with them. Fix every finding and review again until it is clean." });
+      + "When you finish a change, before you report back, call review_code_changes once: for a pushed change on a public GitHub repo send its `pullRequestUrl` (TBC reads the diff and whole files itself); "
+      + "otherwise send the change's whole `git diff` (new files included) and the whole current content of every file it changes; if the review asks for other files, call again with them. Fix every finding and review again until it is clean." });
   mcpServer.registerTool("get_the_torah", {
     title: "Get the Torah",
     description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name.",
@@ -66,18 +69,21 @@ function getTorahMcpServer(env, callerDict) {
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. "
-      + "Takes a `git diff` (new files included) and the whole files it changes; it may ask for other files to see the bigger picture. Nothing is stored.",
-    inputSchema: z.object({ diff: z.string().max(1000000).describe("A unified diff of the changes, e.g. the output of `git diff`"), files: FILE_LIST_SCHEMA }),
-    annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: false },
-  }, async ({ diff, files }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString: diff, fileDictList: files, effortString: "low",
-    fallbackString: getReviewReportString(getReviewFindingList(diff)) || "Clean: no Torah findings in naming, docs or structure. Go on." })));
+      + "For a pushed change on a public GitHub repo send `pullRequestUrl` and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. Nothing is stored.",
+    inputSchema: z.object({ diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
+    annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
+  }, async ({ diff, files, pullRequestUrl }, ctx) => {
+    if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
+    return getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString, fileDictList, effortString: "low",
+      fallbackString: getReviewReportString(getReviewFindingList(diffString)) || "Clean: no Torah findings in naming, docs or structure. Go on." })), pullRequestUrl, diff, files);
+  });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
-    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a diff and the whole files it changes.",
-    inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA }),
-    annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: false },
-  }, async ({ message, diff, files }, ctx) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString: diff || "", fileDictList: files, effortString: "medium",
-    fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })));
+    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a public GitHub `pullRequestUrl` (TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
+    inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
+    annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
+  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, effortString: "medium",
+    fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diff, files));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
     async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: await getTorahMarkdownString(env) }] }));
@@ -124,6 +130,22 @@ function sendProgress(ctx) {
     : { method: "notifications/progress", params: { progressToken, progress: Date.now(), message: "theboringcode.dev's agent is still reviewing…" } }).catch(() => {});
 }
 
+async function getResultWithPullRequestMerged(getResultByDiffAndFileList, pullRequestUrlString, diffString = "", fileDictList = []) {
+  if (!pullRequestUrlString) return getResultByDiffAndFileList(diffString, fileDictList);
+  try {
+    const pullRequestDict = await getPullRequestDict(pullRequestUrlString);
+    const sentPathList = fileDictList.map((fileDict) => fileDict.pathString);
+    return getResultByDiffAndFileList([diffString, pullRequestDict.diffString].filter(Boolean).join("\n"),
+      [...fileDictList, ...pullRequestDict.fileDictList.filter((fileDict) => !sentPathList.includes(fileDict.pathString))]);
+  } catch (error) {
+    return getErrorResult(error.message);
+  }
+}
+
 function getTextResult(textString) {
   return { content: [{ type: "text", text: textString }] };
+}
+
+function getErrorResult(textString) {
+  return { ...getTextResult(textString), isError: true };
 }
