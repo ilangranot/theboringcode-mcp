@@ -99,16 +99,18 @@ test("a connected caller reads the public way first and falls back to an install
   await mcpClient.close();
 });
 
-test("a signed-in user's second call gets the first round as <memory>; another user gets none; an anonymous caller is not remembered", async () => {
+const NO_EARLIER_ROUND_MARKER_STRING = "(no earlier rounds in the last 24 hours)";
+
+test("a signed-in user's second call gets the first round as <memory>; a first call or another user gets the empty marker; an anonymous caller gets none", async () => {
   const mcpClient = await getConnectedClient(getAccountDict(7));
   await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "first diff" } });
-  assert.equal(agentMemoryString, "");
+  assert.equal(agentMemoryString, NO_EARLIER_ROUND_MARKER_STRING);
   await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Second question" } });
   assert.match(agentMemoryString, /<round at="[^"]+" tool="review_code_changes">\n<message>\nReview my changes\.\n<\/message>\n<diff>\nfirst diff\n<\/diff>\n<answer>\nReviewed\.\n<\/answer>\n<\/round>/);
   await mcpClient.close();
   const otherClient = await getConnectedClient(getAccountDict(8));
   await otherClient.callTool({ name: "review_code_changes", arguments: { diff: "other diff" } });
-  assert.equal(agentMemoryString, "");
+  assert.equal(agentMemoryString, NO_EARLIER_ROUND_MARKER_STRING);
   await otherClient.close();
   const getRowCountInteger = () => testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM tbc_memory").get().rowCount;
   const rowCountBeforeInteger = getRowCountInteger();
