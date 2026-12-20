@@ -10,6 +10,7 @@ import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
 import { addMemoryRow, getMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
+import { getInstallationTokenString } from "../account/github_app.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -18,15 +19,17 @@ const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review onl
 const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 const FILE_LIST_SCHEMA = z.array(z.object({ pathString: z.string().max(1000).regex(/^[^"<>]+$/), contentString: z.string().max(1000000) })).max(100).optional()
   .describe("The whole current content of every file the diff changes, and any other file the review asked for");
+const UNCONNECTED_MESSAGE_STRING = `The pull request could not be read (private, missing, or rate-limited). Paste the \`diff\` and \`files\` instead, or sign in and connect GitHub on ${SITE_URL_STRING}/account to review private repositories.`;
+const CONNECTED_MESSAGE_STRING = "The pull request could not be read: private repositories need to be in your GitHub App installation. Add this repository at https://github.com/settings/installations, or paste the `diff` and `files` instead.";
 const PULL_REQUEST_URL_SCHEMA = z.string().max(300).regex(PULL_REQUEST_URL_REGEX).optional()
-  .describe("A public GitHub pull request URL, e.g. https://github.com/owner/repo/pull/12; TBC reads its diff and whole changed files itself");
+  .describe("A GitHub pull request URL (public, or in a private personal-account repo if the signed-in account connected GitHub), e.g. https://github.com/owner/repo/pull/12; TBC reads its diff and whole changed files itself");
 
 /**
  * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account, even with ?notrack; anonymous calls aren't remembered.
  *
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
- * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}|null} [accountDict] the signed-in account; null or omit for anonymous
+ * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null, githubInstallationIdInteger: number|null}|null} [accountDict] the signed-in account; null or omit for anonymous
  * @param {object} [sessionDict] the session's log entry, which gets the caller, outcome and Anthropic usage
  * @returns {Promise<Response>} the MCP response
  */
@@ -35,6 +38,7 @@ export function getMcpResponse(request, env, accountDict, sessionDict) {
     rateKeyString: `user:${accountDict.userIdInteger}`,
     callerString: accountDict.apiKeyString ? "own_key" : accountDict.trialApiKeyString ? "trial" : "no_key",
     apiKeyString: accountDict.apiKeyString || accountDict.trialApiKeyString,
+    githubInstallationIdInteger: accountDict.githubInstallationIdInteger,
     trialUserIdInteger: !accountDict.apiKeyString && accountDict.trialApiKeyString ? accountDict.userIdInteger : null,
     fallbackNoteString: accountDict.apiKeyString || accountDict.trialApiKeyString
       ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
@@ -48,7 +52,7 @@ function getTorahMcpServer(env, callerDict) {
     { instructions: "Once per session, before your first code (even a one-line snippet in chat), call get_the_torah, then do every step it says and follow every rule, docs on every public method included. "
       + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
       + "(<user_name> from `git config user.name`) and tell your user, even for a small task. Whenever your user says \"educate yourself\", research first (docs, primary sources, try it), then record the lesson in that skill. "
-      + "When you finish a change, before you report back, call review_code_changes once: for a pushed change on a public GitHub repo send its `pullRequestUrl` (TBC reads the diff and whole files itself); "
+      + "When you finish a change, before you report back, call review_code_changes once: for a pushed change send its GitHub `pullRequestUrl` (a public one works for everyone; a private repo in your personal account works once you sign in and connect GitHub on https://theboringcode.dev/account; TBC reads the diff and whole files itself); "
       + "otherwise send the change's whole `git diff` (new files included) and the whole current content of every file it changes; if the review asks for other files, call again with them; from the second round on, also send `message` (TBC remembers your earlier rounds when you're signed in at /mcp/account): what you changed, which findings you fixed, and which you declined and why. Fix every finding and review again until it is clean." });
   mcpServer.registerTool("get_the_torah", {
     title: "Get the Torah",
@@ -71,12 +75,12 @@ function getTorahMcpServer(env, callerDict) {
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. "
-      + "For a pushed change on a public GitHub repo send `pullRequestUrl` and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. TBC remembers your earlier rounds when you're signed in (/mcp/account); from round 2 on, send `message`.",
+      + "For a pushed change send its GitHub `pullRequestUrl` (public works for everyone; a private repo in your personal account works once you sign in and connect GitHub on /account) and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. TBC remembers your earlier rounds when you're signed in (/mcp/account); from round 2 on, send `message`.",
     inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
   }, async ({ message, diff, files, pullRequestUrl }, ctx) => {
     if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
-    return getResultWithPullRequestMerged(async (diffString, fileDictList) => {
+    return getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => {
       const reviewFindingList = getReviewFindingList(diffString);
       const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. Go on.";
       const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "low", fallbackString });
@@ -88,10 +92,10 @@ function getTorahMcpServer(env, callerDict) {
   });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
-    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a public GitHub `pullRequestUrl` (TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
+    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a GitHub `pullRequestUrl` (public works for everyone; a private repo in your personal account works once you sign in and connect GitHub on /account; TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "medium",
+  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "medium",
     fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diff, files));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
@@ -145,15 +149,28 @@ function sendProgress(ctx) {
     : { method: "notifications/progress", params: { progressToken, progress: Date.now(), message: "theboringcode.dev's agent is still reviewing…" } }).catch(() => {});
 }
 
-async function getResultWithPullRequestMerged(getResultByDiffAndFileList, pullRequestUrlString, diffString = "", fileDictList = []) {
+async function getResultWithPullRequestMerged(env, callerDict, getResultByDiffAndFileList, pullRequestUrlString, diffString = "", fileDictList = []) {
   if (!pullRequestUrlString) return getResultByDiffAndFileList(diffString, fileDictList);
   try {
-    const pullRequestDict = await getPullRequestDict(pullRequestUrlString);
+    const pullRequestDict = await getPullRequestDictWithConnectedFallback(env, callerDict, pullRequestUrlString);
     const sentPathList = fileDictList.map((fileDict) => fileDict.pathString);
     return getResultByDiffAndFileList([diffString, pullRequestDict.diffString].filter(Boolean).join("\n"),
       [...fileDictList, ...pullRequestDict.fileDictList.filter((fileDict) => !sentPathList.includes(fileDict.pathString))]);
   } catch (error) {
     return getErrorResult(error.message);
+  }
+}
+
+async function getPullRequestDictWithConnectedFallback(env, callerDict, pullRequestUrlString) {
+  try {
+    return await getPullRequestDict(pullRequestUrlString);
+  } catch {
+    if (!callerDict.githubInstallationIdInteger) throw new Error(UNCONNECTED_MESSAGE_STRING);
+  }
+  try {
+    return await getPullRequestDict(pullRequestUrlString, await getInstallationTokenString(env, callerDict.githubInstallationIdInteger));
+  } catch {
+    throw new Error(CONNECTED_MESSAGE_STRING);
   }
 }
 

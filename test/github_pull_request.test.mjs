@@ -1,4 +1,4 @@
-// Reading a public GitHub pull request: its .diff and the whole head version of each changed file from raw.githubusercontent.com, with fetch stubbed.
+// Reading a GitHub pull request: public, from its .diff and raw.githubusercontent.com; private, through the API with a token. Fetch is stubbed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getPullRequestDict } from "../src/agent/github_pull_request.js";
@@ -90,6 +90,44 @@ test("a URL that is not a GitHub pull request is rejected before any request", a
     await assert.rejects(getPullRequestDict("https://example.com/octo/repo/pull/12"), /pullRequestUrl must look like/);
     await assert.rejects(getPullRequestDict("https://github.com/../x/pull/1"), /pullRequestUrl must look like/);
     await assert.rejects(getPullRequestDict("https://github.com/x/../pull/1"), /pullRequestUrl must look like/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("with a token the API gives the diff, head.sha, the changed paths (removed files skipped) and the whole files at that sha", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestList = [];
+  globalThis.fetch = async (urlString, init) => {
+    requestList.push({ urlString, headerDict: init.headers });
+    if (urlString.includes("/contents/")) return new Response(urlString.includes("big.js") ? "x".repeat(1000001) : `content of ${decodeURIComponent(urlString.split("/contents/")[1])}`);
+    if (urlString.endsWith("/files?per_page=100")) return Response.json([{ filename: "a.js", status: "modified" }, { filename: "gone.js", status: "removed" }, { filename: "dir/my file.js", status: "added" }, { filename: "big.js", status: "added" }]);
+    return init.headers.Accept === "application/vnd.github.diff" ? new Response("the diff") : Response.json({ head: { sha: "abc123" } });
+  };
+  try {
+    const pullRequestDict = await getPullRequestDict(PULL_REQUEST_URL_STRING, "ghs_token");
+    assert.deepEqual(pullRequestDict, { diffString: "the diff", fileDictList: [{ pathString: "a.js", contentString: "content of a.js?ref=abc123" }, { pathString: "dir/my file.js", contentString: "content of dir/my file.js?ref=abc123" }] });
+    assert.deepEqual(requestList.map((request) => request.urlString).sort(), [
+      "https://api.github.com/repos/octo/repo/contents/a.js?ref=abc123",
+      "https://api.github.com/repos/octo/repo/contents/big.js?ref=abc123",
+      "https://api.github.com/repos/octo/repo/contents/dir/my%20file.js?ref=abc123",
+      "https://api.github.com/repos/octo/repo/pulls/12",
+      "https://api.github.com/repos/octo/repo/pulls/12",
+      "https://api.github.com/repos/octo/repo/pulls/12/files?per_page=100",
+    ]);
+    assert.deepEqual(requestList.filter((request) => request.urlString.endsWith("/pulls/12")).map((request) => request.headerDict.Accept).sort(), ["application/vnd.github+json", "application/vnd.github.diff"]);
+    assert.ok(requestList.filter((request) => request.urlString.includes("/contents/")).every((request) => request.headerDict.Accept === "application/vnd.github.raw"));
+    assert.ok(requestList.every((request) => request.headerDict.Authorization === "Bearer ghs_token" && request.headerDict["X-GitHub-Api-Version"] === "2022-11-28" && request.headerDict["User-Agent"] === "theboringcode.dev"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("with a token, a pull request the token cannot see throws the same error", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("Not Found", { status: 404 });
+  try {
+    await assert.rejects(getPullRequestDict(PULL_REQUEST_URL_STRING, "ghs_token"), /could not be read/);
   } finally {
     globalThis.fetch = originalFetch;
   }

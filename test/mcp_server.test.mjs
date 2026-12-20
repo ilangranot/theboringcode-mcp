@@ -16,8 +16,15 @@ mock.module("../src/agent/torah_agent.js", { namedExports: { getAgentReplyDict: 
   agentMemoryString = memoryString;
   return { replyString: "Reviewed.", usage: {} };
 } } });
-mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUEST_URL_REGEX, getPullRequestDict: async (pullRequestUrlString) => {
+let tokenStringList = [];
+mock.module("../src/account/github_app.js", { namedExports: { getInstallationTokenString: async (env, installationIdInteger) => {
+  if (installationIdInteger === 0) throw new Error("no app");
+  return `ghs_for_${installationIdInteger}`;
+} } });
+mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUEST_URL_REGEX, getPullRequestDict: async (pullRequestUrlString, tokenString) => {
+  tokenStringList.push(tokenString);
   if (pullRequestUrlString.endsWith("/pull/404")) throw new Error("The pull request could not be read");
+  if (pullRequestUrlString.endsWith("/pull/7") && tokenString !== "ghs_for_77") throw new Error("The pull request could not be read");
   return { diffString: "pr diff", fileDictList: [{ pathString: "a.js", contentString: "from pr" }, { pathString: "b.js", contentString: "from pr" }] };
 } } });
 const { getMcpResponse } = await import("../src/agent/mcp_server.js");
@@ -56,6 +63,39 @@ test("an unreadable pull request, a bad URL, or neither diff nor pullRequestUrl 
   const neitherResult = await mcpClient.callTool({ name: "review_code_changes", arguments: {} });
   assert.equal(neitherResult.isError, true);
   assert.match(neitherResult.content[0].text, /Send `diff` or `pullRequestUrl`/);
+  await mcpClient.close();
+});
+
+test("an anonymous or unconnected caller is told to connect GitHub when the public read fails", async () => {
+  for (const accountDict of [undefined, { userIdInteger: 1, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null, githubInstallationIdInteger: null }]) {
+    tokenStringList = [];
+    const mcpClient = await getConnectedClient(accountDict);
+    const result = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /connect GitHub on https:\/\/theboringcode\.dev\/account/);
+    assert.deepEqual(tokenStringList, [undefined]);
+    await mcpClient.close();
+  }
+});
+
+test("a connected caller reads the public way first and falls back to an installation token", async () => {
+  const connectedDict = { userIdInteger: 1, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null, githubInstallationIdInteger: 77 };
+  tokenStringList = [];
+  let mcpClient = await getConnectedClient(connectedDict);
+  assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/12" } })).content[0].text, "Reviewed.");
+  assert.deepEqual(tokenStringList, [undefined]);
+  tokenStringList = [];
+  const privateResult = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Hi", pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
+  assert.equal(privateResult.content[0].text, "Reviewed.");
+  assert.deepEqual(tokenStringList, [undefined, "ghs_for_77"]);
+  assert.deepEqual(agentCallDict, { diffString: "pr diff", fileDictList: [{ pathString: "a.js", contentString: "from pr" }, { pathString: "b.js", contentString: "from pr" }] });
+  await mcpClient.close();
+  tokenStringList = [];
+  mcpClient = await getConnectedClient(connectedDict);
+  const missingResult = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/404" } });
+  assert.equal(missingResult.isError, true);
+  assert.match(missingResult.content[0].text, /Add this repository/);
+  assert.match(missingResult.content[0].text, /github\.com\/settings\/installations/);
   await mcpClient.close();
 });
 
