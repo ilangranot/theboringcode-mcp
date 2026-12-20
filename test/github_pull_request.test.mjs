@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { getPullRequestDict } from "../src/agent/github_pull_request.js";
 
 const PULL_REQUEST_URL_STRING = "https://github.com/octo/repo/pull/12";
+const HEAD_SHA_STRING = "fd3a050d09ca276b5bdefc59b52aab9ee18cb5c7";
+const LS_REFS_URL_STRING = "https://github.com/octo/repo.git/git-upload-pack";
+const LS_REFS_RESPONSE_STRING = `003f${HEAD_SHA_STRING} refs/pull/12/head\n0000`;
 
 test("the diff and the whole head files come back; deleted and oversize files are left out", async () => {
   const originalFetch = globalThis.fetch;
@@ -16,6 +19,7 @@ test("the diff and the whole head files come back; deleted and oversize files ar
   ].join("\n") + "\n";
   globalThis.fetch = async (urlString, init) => {
     requestList.push({ urlString, headerDict: init.headers });
+    if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
     if (urlString.endsWith(".diff")) return new Response(diffString);
     return new Response(urlString.endsWith("big.js") ? "x".repeat(1000001) : `content of ${urlString.split("/").pop()}`);
   };
@@ -25,9 +29,10 @@ test("the diff and the whole head files come back; deleted and oversize files ar
     assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "a.js", contentString: "content of a.js" }, { pathString: "dir/b.js", contentString: "content of b.js" }]);
     assert.deepEqual(requestList.map((request) => request.urlString), [
       "https://github.com/octo/repo/pull/12.diff",
-      "https://raw.githubusercontent.com/octo/repo/refs/pull/12/head/a.js",
-      "https://raw.githubusercontent.com/octo/repo/refs/pull/12/head/dir/b.js",
-      "https://raw.githubusercontent.com/octo/repo/refs/pull/12/head/big.js",
+      LS_REFS_URL_STRING,
+      `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/a.js`,
+      `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/dir/b.js`,
+      `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/big.js`,
     ]);
     assert.ok(requestList.every((request) => request.headerDict["User-Agent"] === "theboringcode.dev"));
   } finally {
@@ -40,12 +45,13 @@ test("a quoted path loses its quotes and is URL-encoded per segment", async () =
   const urlStringList = [];
   globalThis.fetch = async (urlString) => {
     urlStringList.push(urlString);
+    if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
     return new Response(urlString.endsWith(".diff") ? 'diff --git "a/my file.js" "b/my file.js"\n--- "a/my file.js"\n+++ "b/my file.js"\n' : "content");
   };
   try {
     const pullRequestDict = await getPullRequestDict(PULL_REQUEST_URL_STRING);
     assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "my file.js", contentString: "content" }]);
-    assert.equal(urlStringList[1], "https://raw.githubusercontent.com/octo/repo/refs/pull/12/head/my%20file.js");
+    assert.equal(urlStringList[2], `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/my%20file.js`);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -56,18 +62,53 @@ test("a non-ASCII path in git's octal escapes is decoded as UTF-8", async () => 
   const urlStringList = [];
   globalThis.fetch = async (urlString) => {
     urlStringList.push(urlString);
+    if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
     return new Response(urlString.endsWith(".diff") ? '+++ "b/caf\\303\\251.js"\n' : "content");
   };
   try {
     const pullRequestDict = await getPullRequestDict(PULL_REQUEST_URL_STRING);
     assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "café.js", contentString: "content" }]);
-    assert.equal(urlStringList[1], "https://raw.githubusercontent.com/octo/repo/refs/pull/12/head/caf%C3%A9.js");
+    assert.equal(urlStringList[2], `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/caf%C3%A9.js`);
     urlStringList.length = 0;
     globalThis.fetch = async (urlString) => {
       urlStringList.push(urlString);
+      if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
       return new Response(urlString.endsWith(".diff") ? '+++ "b/a\\rb.js"\n' : "content");
     };
     assert.deepEqual((await getPullRequestDict(PULL_REQUEST_URL_STRING)).fileDictList, [{ pathString: "a\rb.js", contentString: "content" }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the head SHA comes from git's ls-refs with the right request, and the files are read at that SHA, not at refs/pull", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestList = [];
+  globalThis.fetch = async (urlString, init) => {
+    requestList.push({ urlString, init });
+    if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
+    return new Response(urlString.endsWith(".diff") ? "+++ b/a.js\n" : "content");
+  };
+  try {
+    await getPullRequestDict(PULL_REQUEST_URL_STRING);
+    const { init } = requestList.find((request) => request.urlString === LS_REFS_URL_STRING);
+    assert.equal(init.method, "POST");
+    assert.deepEqual(init.headers, { "User-Agent": "theboringcode.dev", "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result", "Git-Protocol": "version=2" });
+    assert.equal(init.body, "0014command=ls-refs\n00010021ref-prefix refs/pull/12/head\n0000");
+    assert.ok(requestList.some((request) => request.urlString === `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/a.js`));
+    assert.ok(requestList.every((request) => !request.urlString.includes("raw.githubusercontent.com") || !request.urlString.includes("refs/pull")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a failed or empty ls-refs gives the unreadable error", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const lsRefsResponse of [() => new Response("Not Found", { status: 404 }), () => new Response("0000")]) {
+      globalThis.fetch = async (urlString) => urlString === LS_REFS_URL_STRING ? lsRefsResponse() : new Response("+++ b/a.js\n");
+      await assert.rejects(getPullRequestDict(PULL_REQUEST_URL_STRING), /could not be read \(private, missing, or rate-limited\)/);
+    }
   } finally {
     globalThis.fetch = originalFetch;
   }
