@@ -11,6 +11,7 @@ import { getReviewOutcomeDict } from "./review_outcome.js";
 import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 import { getInstallationTokenString } from "../account/github_app.js";
+import { getJiraIssueString, ISSUE_KEY_REGEX } from "./jira_issue.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -25,6 +26,8 @@ const UNCONNECTED_MESSAGE_STRING = `The pull request could not be read (private,
 const CONNECTED_MESSAGE_STRING = "The pull request could not be read: private repositories need to be in your GitHub App installation. Add this repository at https://github.com/settings/installations, or paste the `diff` and `files` instead.";
 const PULL_REQUEST_URL_SCHEMA = z.string().max(300).regex(PULL_REQUEST_URL_REGEX).optional()
   .describe("A GitHub pull request URL (public, or in a private personal-account repo if the signed-in account connected GitHub), e.g. https://github.com/owner/repo/pull/12; TBC reads its diff and whole changed files itself");
+const ISSUE_KEY_SCHEMA = z.string().max(40).regex(ISSUE_KEY_REGEX).optional()
+  .describe("The Jira story this change is for, e.g. IC-26; if the signed-in account connected Jira on /account, TBC reads the story and judges the change against its plan and acceptance criteria");
 
 /**
  * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account, even with ?notrack; anonymous calls aren't remembered.
@@ -56,7 +59,7 @@ function getTorahMcpServer(env, callerDict) {
       + "When you work from their tracker, start a recurring board check right away (Claude Code: CronCreate every 10 minutes) and keep it running while you are idle, until your user says stop; start a new ticket assigned to you, or created by your user and left unassigned, as new work. "
       + "Before your first code in a project: if .claude/skills/<user_name>-teaches-claude/SKILL.md does not exist, create it from the template in the Torah's \"Educate yourself\" "
       + "(<user_name> from `git config user.name`) and tell your user, even for a small task. Whenever your user says \"educate yourself\", research first (docs, primary sources, try it), then record the lesson in that skill. "
-      + "When you finish a change, before you report back, call review_code_changes once: for a pushed change send its GitHub `pullRequestUrl` (a public one works for everyone; a private repo in your personal account works once you sign in and connect GitHub on https://theboringcode.dev/account; TBC reads the diff and whole files itself); "
+      + "When you finish a change, before you report back, call review_code_changes once: if the change is for a story, also send its `issueKey`; for a pushed change send its GitHub `pullRequestUrl` (a public one works for everyone; a private repo in your personal account works once you sign in and connect GitHub on https://theboringcode.dev/account; TBC reads the diff and whole files itself); "
       + "otherwise send the change's whole `git diff` (new files included) and the whole current content of every file it changes; if the review asks for other files, call again with them; from the second round on, also send `message` (TBC remembers your earlier rounds when you're signed in at /mcp/account): what you changed, which findings you fixed, and which you declined and why. Fix every finding and review again until it is clean. " + WORK_TO_COMPLETION_STRING });
   mcpServer.registerTool("get_the_torah", {
     title: "Get the Torah",
@@ -80,14 +83,14 @@ function getTorahMcpServer(env, callerDict) {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. "
       + "For a pushed change send its GitHub `pullRequestUrl` (public works for everyone; a private repo in your personal account works once you sign in and connect GitHub on /account) and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. TBC remembers your earlier rounds when you're signed in (/mcp/account); from round 2 on, send `message`.",
-    inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
+    inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl }, ctx) => {
+  }, async ({ message, diff, files, pullRequestUrl, issueKey }, ctx) => {
     if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
     return getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => {
       const reviewFindingList = getReviewFindingList(diffString);
       const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. " + WORK_TO_COMPLETION_STRING;
-      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "low", fallbackString });
+      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, issueKeyString: issueKey, effortString: "low", fallbackString });
       const reviewOutcomeDict = answerString.startsWith(fallbackString)
         ? { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0 } : getReviewOutcomeDict(answerString);
       if (callerDict.sessionDict) Object.assign(callerDict.sessionDict, reviewOutcomeDict, { isPullRequestReview: Boolean(pullRequestUrl) });
@@ -96,10 +99,10 @@ function getTorahMcpServer(env, callerDict) {
   });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
-    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a GitHub `pullRequestUrl` (public works for everyone; a private repo in your personal account works once you sign in and connect GitHub on /account; TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
-    inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA }),
+    description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a Jira `issueKey` (signed in, with Jira connected on /account) so it judges the change against that story, and a GitHub `pullRequestUrl` (public works for everyone; a private repo in your personal account works once you sign in and connect GitHub on /account; TBC reads its diff and whole files itself), or a diff and the whole files it changes.",
+    inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl }, ctx) => getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, effortString: "medium",
+  }, async ({ message, diff, files, pullRequestUrl, issueKey }, ctx) => getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, issueKeyString: issueKey, effortString: "medium",
     fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diff, files));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
@@ -111,7 +114,7 @@ function getTorahMcpServer(env, callerDict) {
   return mcpServer;
 }
 
-async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, effortString, fallbackString }) {
+async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, issueKeyString, effortString, fallbackString }) {
   const startMillisecondInteger = Date.now();
   const addDataPoint = (outcomeString, usage) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, startMillisecondInteger, sessionDict: callerDict.sessionDict });
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
@@ -120,9 +123,11 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
     return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
   }
   const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(env, callerDict.memoryUserIdInteger) : "";
+  const jiraIssueString = issueKeyString && callerDict.memoryUserIdInteger
+    ? await getJiraIssueString(env, callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList, memoryString).catch(() => null);
+    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList, memoryString, jiraIssueString).catch(() => null);
     addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage);
     if (!replyDict?.replyString) return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
     const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
