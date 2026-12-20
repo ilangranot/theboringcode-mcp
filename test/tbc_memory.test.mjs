@@ -1,7 +1,7 @@
 // TBC's memory per user, in a real SQLite: round trip, caps, isolation, expiry and deletion.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString } from "../src/agent/tbc_memory.js";
+import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString, getSignedInMemoryString } from "../src/agent/tbc_memory.js";
 import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 const { testDatabase, DB } = getSqliteD1Dict();
@@ -80,4 +80,13 @@ test("a null user id or a missing DB writes nothing", async () => {
   await addMemoryRow({}, userIdInteger, getRoundDict("no db"));
   assert.equal(getRowCountInteger(userIdInteger), 0);
   assert.equal(await getMemoryString(env, null), "");
+});
+
+test("getSignedInMemoryString gives the rounds, or a marker when there are none or the read fails; never empty", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  assert.equal(await getSignedInMemoryString(env, userIdInteger), "(no earlier rounds in the last 24 hours)");
+  await addMemoryRow(env, userIdInteger, getRoundDict("remembered message"));
+  assert.match(await getSignedInMemoryString(env, userIdInteger), /remembered message/);
+  const brokenEnv = { DB: { batch: async () => [], prepare: () => ({ bind: () => ({ all: async () => { throw new Error("D1 down"); } }) }) } };
+  assert.equal(await getSignedInMemoryString(brokenEnv, userIdInteger), "(earlier rounds could not be read this time)");
 });

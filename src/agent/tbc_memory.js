@@ -8,6 +8,9 @@ const MAX_DIFF_CHARACTER_INTEGER = 8000;
 const MAX_ANSWER_CHARACTER_INTEGER = 8000;
 const MAX_ROUND_INTEGER = 8;
 const MAX_MEMORY_CHARACTER_INTEGER = 40000;
+// A signed-in caller always gets a <memory> block, even an empty one, so TBC knows it remembers this caller.
+const NO_EARLIER_ROUND_MARKER_STRING = "(no earlier rounds in the last 24 hours)";
+const MEMORY_UNREADABLE_MARKER_STRING = "(earlier rounds could not be read this time)";
 const SCHEMA_STATEMENT_LIST = [
   "CREATE TABLE IF NOT EXISTS tbc_memory (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, created_at TEXT NOT NULL, tool TEXT NOT NULL, message TEXT, diff_excerpt TEXT, answer TEXT, pull_request_url TEXT)",
   "CREATE INDEX IF NOT EXISTS tbc_memory_user_created ON tbc_memory(user_id, created_at)",
@@ -51,6 +54,17 @@ export async function getMemoryString(env, userIdInteger) {
     roundStringList.push(roundString);
   }
   return roundStringList.join("\n");
+}
+
+/**
+ * Gets a signed-in user's memory for TBC's <memory> block: their rounds, or a marker when there are none or they could not be read.
+ *
+ * @param {object} env Worker env with DB
+ * @param {number} userIdInteger the signed-in user's id
+ * @returns {Promise<string>} never empty, so TBC always knows it remembers this caller
+ */
+export async function getSignedInMemoryString(env, userIdInteger) {
+  return (await getMemoryString(env, userIdInteger).catch(() => MEMORY_UNREADABLE_MARKER_STRING)) || NO_EARLIER_ROUND_MARKER_STRING;
 }
 
 /**

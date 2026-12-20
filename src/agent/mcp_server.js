@@ -8,7 +8,7 @@ import { getAgentReplyDict } from "./torah_agent.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
-import { addMemoryRow, getMemoryString } from "./tbc_memory.js";
+import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 import { getInstallationTokenString } from "../account/github_app.js";
 
@@ -17,9 +17,6 @@ const SITE_URL_STRING = "https://theboringcode.dev";
 const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review only)";
 // Clients drop a remote tool call after minutes of silence (Claude Code: 5); progress notifications keep it alive while Claude works.
 const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
-// A signed-in caller always gets a <memory> block, even an empty one, so TBC knows it remembers this caller.
-const NO_EARLIER_ROUND_MARKER_STRING = "(no earlier rounds in the last 24 hours)";
-const MEMORY_UNREADABLE_MARKER_STRING = "(earlier rounds could not be read this time)";
 // Ends the instructions and every clean fallback review, so agents carry a clean change on to released and seen working.
 const WORK_TO_COMPLETION_STRING = "A clean review is not done: finish the story as the Torah's \"Work to completion\" says (pull request, ticket moves, merge their way, check it where it is deployed) until it is released and seen working, then report in one line with one exact ask. Never ask \"should I continue?\" or \"want me to…?\".";
 const FILE_LIST_SCHEMA = z.array(z.object({ pathString: z.string().max(1000).regex(/^[^"<>]+$/), contentString: z.string().max(1000000) })).max(100).optional()
@@ -122,7 +119,7 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
     addDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
     return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
   }
-  const memoryString = callerDict.memoryUserIdInteger ? (await getMemoryString(env, callerDict.memoryUserIdInteger).catch(() => MEMORY_UNREADABLE_MARKER_STRING)) || NO_EARLIER_ROUND_MARKER_STRING : "";
+  const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(env, callerDict.memoryUserIdInteger) : "";
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
     const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList, memoryString).catch(() => null);
