@@ -315,11 +315,11 @@ t:finish_the_job a t:Statement ;
   t:order 1 ;
   t:text "Take every task all the way to done without bugging your user. Questions and blockers are the exception, not the workflow." .
 
-t:start_from_jira a t:Rule ;
-  rdfs:label "Start from Jira" ;
+t:start_from_their_work a t:Rule ;
+  rdfs:label "Start from their work" ;
   t:partOf t:work_to_completion ;
   t:order 2 ;
-  t:text "One way to start: from Jira. Connect to Atlassian's MCP server (your user signs in once, in the browser). Ask whose work it is: a Jira name or username, or the signed-in account. Bring all their open work in one list, then ask once: do some of it, all of it, or start from one story number." .
+  t:text "When your user opens a session without a task (\"sup\", \"you tell me\", \"what's next\"), start from their tracker, not from the empty folder. Through their tracker (Jira through Atlassian's MCP server, signed in once in the browser; or GitHub issues and pull requests), ask whose work it is (a name or username, or the signed-in account), bring all their open work in one list, then ask once: do some of it, all of it, or start from one item. If no tracker is connected, ask which one they use, then connect it; they only sign in." .
 
 t:connect_to_jira a t:Example ;
   rdfs:label "Connect to Jira (Claude Code)" ;
