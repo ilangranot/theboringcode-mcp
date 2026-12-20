@@ -1,7 +1,8 @@
 // Session log: one row per session with its metadata, never its contents; pages and static files are left to GA.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getLoggedResponse } from "../src/session_log/session_log.js";
+import { DatabaseSync } from "node:sqlite";
+import { getLoggedResponse, getUsageRowListByUserId } from "../src/session_log/session_log.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 const TEST_SECRET_DIFF_STRING = "+const testSecretContentString = 'never logged';";
@@ -39,6 +40,25 @@ test("a signed-in account call logs the user; an HTML page is a page view; a Mar
   await Promise.all(responseList.map((response) => response.text()));
   await Promise.all(waitPromiseList);
   assert.deepEqual(insertList.map((rowDict) => [rowDict.session_type, rowDict.user_id]).sort(), [["account_api", 42], ["agent_fetch", null], ["page_view", null]]);
+});
+
+test("an account's usage counts its chats and MCP tool calls that went through, with tokens, and nobody else's", async () => {
+  const testDatabase = new DatabaseSync(":memory:");
+  const env = { DB: { prepare: (sqlString) => {
+    const statement = testDatabase.prepare(sqlString);
+    const boundDict = { valueList: [], bind: (...valueList) => Object.assign(boundDict, { valueList }) };
+    return Object.assign(boundDict, { run: async () => statement.run(...boundDict.valueList), all: async () => ({ results: statement.all(...boundDict.valueList).map((row) => ({ ...row })) }) });
+  } } };
+  testDatabase.exec("CREATE TABLE session_log (created_at TEXT, session_type TEXT, path TEXT, status INTEGER, mcp_tool TEXT, user_id INTEGER, input_tokens INTEGER, output_tokens INTEGER)");
+  const nowString = new Date().toISOString();
+  const insertStatement = testDatabase.prepare("INSERT INTO session_log (created_at, session_type, path, status, mcp_tool, user_id, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  [[nowString, "account_api", "/api/chat", 200, null, 7, 100, 50], [nowString, "account_api", "/api/chat", 200, null, 7, 10, 5], [nowString, "mcp_account", "/mcp/account", 200, "review_code_changes", 7, 1, 2],
+    [nowString, "account_api", "/api/chat", 400, null, 7, null, null], [nowString, "account_api", "/api/me", 200, null, 7, null, null], [nowString, "account_api", "/api/chat", 200, null, 8, 9, 9],
+    ["2020-01-01T00:00:00.000Z", "account_api", "/api/chat", 200, null, 7, 9, 9]].forEach((valueList) => insertStatement.run(...valueList));
+  assert.deepEqual(await getUsageRowListByUserId(env, 7, 30), [
+    { surfaceString: "chat", callInteger: 2, inputTokenInteger: 110, outputTokenInteger: 55 },
+    { surfaceString: "review_code_changes", callInteger: 1, inputTokenInteger: 1, outputTokenInteger: 2 },
+  ]);
 });
 
 function getTestHarnessDict() {

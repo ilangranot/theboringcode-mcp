@@ -10,6 +10,7 @@ const AGENT_FETCH_CONTENT_TYPE_REGEX = /^text\/(markdown|plain|turtle)/;
 const HTML_CONTENT_TYPE_REGEX = /^text\/html/;
 const CLIENT_INFO_META_KEY_STRING = "io.modelcontextprotocol/clientInfo";
 const PROTOCOL_VERSION_META_KEY_STRING = "io.modelcontextprotocol/protocolVersion";
+const DAY_MILLISECOND_INTEGER = 86400000;
 const SESSION_COOKIE_TOKEN_REGEX = /(?:^|[;,]\s*)tbc_session=([\w.%-]+)/;
 const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, session_type TEXT NOT NULL, http_method TEXT, path TEXT, "
   + "status INTEGER, duration_ms INTEGER, mcp_method TEXT, mcp_tool TEXT, mcp_client_name TEXT, mcp_client_version TEXT, mcp_protocol_version TEXT, mcp_session_id TEXT, "
@@ -24,7 +25,8 @@ let schemaPromise;
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with DB
  * @param {ExecutionContext} ctx the request's context: waitUntil for the write; props (signed-in MCP user) and auth (OAuth client) as the OAuth provider sets them;
- *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome and Anthropic usage
+ *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome and Anthropic usage;
+ *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
  * @param {() => Promise<Response>} getResponse answers the request
  * @returns {Promise<Response>} the same response, its body passed through
  */
@@ -36,20 +38,41 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
   const response = await getResponse();
   const sessionTypeString = getSessionTypeString(new URL(request.url), response);
   if (!sessionTypeString || !env.DB) return response;
-  const addSessionRowAfterBody = async () => addSessionRow(env, request, response, {
+  const addSessionRowForResponse = async () => addSessionRow(env, request, response, {
     sessionTypeString, startMillisecondInteger, sessionDict, mcpDict: await mcpDictPromise,
     userIdInteger: await getUserIdIntegerFrom(env, request, response, ctx),
     oauthClientIdString: ctx.auth?.clientId,
   }).catch((error) => console.error("session_log:", error.message));
+  if (sessionDict.isLoggedBeforeResponse) {
+    await addSessionRowForResponse();
+    return response;
+  }
   if (!response.body) {
-    ctx.waitUntil(addSessionRowAfterBody());
+    ctx.waitUntil(addSessionRowForResponse());
     return response;
   }
   const { readable: readableStream, writable: writableStream } = new TransformStream();
   ctx.waitUntil(response.body.pipeTo(writableStream).catch(() => {
     sessionDict.outcomeString ??= "stream_error";
-  }).then(addSessionRowAfterBody));
+  }).then(addSessionRowForResponse));
   return new Response(readableStream, response);
+}
+
+/**
+ * Returns an account's use of our agent and its tools over the last days: chat messages and MCP tool calls that went through, with their tokens.
+ *
+ * @param {object} env Worker env with DB
+ * @param {number} userIdInteger the user's id
+ * @param {number} dayInteger how many days back
+ * @returns {Promise<Array<{surfaceString: string, callInteger: number, inputTokenInteger: number, outputTokenInteger: number}>>} one row per chat or tool, most used first
+ */
+export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
+  await getSchemaReadyPromise(env);
+  const { results: usageRowList } = await env.DB.prepare("SELECT CASE WHEN path = '/api/chat' THEN 'chat' ELSE mcp_tool END AS surfaceString, COUNT(*) AS callInteger, "
+    + "COALESCE(SUM(input_tokens), 0) AS inputTokenInteger, COALESCE(SUM(output_tokens), 0) AS outputTokenInteger FROM session_log "
+    + "WHERE user_id = ? AND created_at > ? AND status < 400 AND (path = '/api/chat' OR (session_type = 'mcp_account' AND mcp_tool IS NOT NULL)) GROUP BY surfaceString ORDER BY callInteger DESC")
+    .bind(userIdInteger, new Date(Date.now() - dayInteger * DAY_MILLISECOND_INTEGER).toISOString()).all();
+  return usageRowList;
 }
 
 async function getMcpDict(request) {
@@ -103,12 +126,16 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
     asn: cfDict.asn, as_organization: cfDict.asOrganization, colo: cfDict.colo, http_protocol: cfDict.httpProtocol, tls_version: cfDict.tlsVersion,
     is_notrack: sessionDict.isNotrack ? 1 : 0,
   };
+  await getSchemaReadyPromise(env);
+  const columnStringList = Object.keys(rowDict);
+  await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
+    .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
+}
+
+function getSchemaReadyPromise(env) {
   schemaPromise ??= env.DB.prepare(SCHEMA_STATEMENT_STRING).run().catch((error) => {
     schemaPromise = null;
     throw error;
   });
-  await schemaPromise;
-  const columnStringList = Object.keys(rowDict);
-  await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
-    .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
+  return schemaPromise;
 }
