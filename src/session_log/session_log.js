@@ -2,10 +2,12 @@
 // what it called, tokens, time and outcome (IP, user agent and location included). Never what was sent or answered: no request or response bodies,
 // query strings or cookie values are stored.
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
+// Each row has a visitor_key (src/session_log/visitor_key.js) and, for a review, only its outcome: finding count, clean or not, pull request or not. The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
 import { getTokenHashString } from "../account/account_crypto.js";
 import { isNotrackRequest } from "../tracking/notrack.js";
 import { addRequestDataPoint } from "../stats/request_stats.js";
+import { getVisitorKeyString } from "./visitor_key.js";
 
 const SESSION_TYPE_BY_PATH_DICT = { "/mcp": "mcp", "/mcp/account": "mcp_account", "/review": "review", "/sparql": "sparql", "/authorize": "oauth_authorize", "/oauth/token": "oauth_token", "/oauth/register": "oauth_register" };
 const AGENT_FETCH_CONTENT_TYPE_REGEX = /^text\/(markdown|plain|turtle)/;
@@ -18,7 +20,25 @@ const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTE
   + "status INTEGER, duration_ms INTEGER, mcp_method TEXT, mcp_tool TEXT, mcp_client_name TEXT, mcp_client_version TEXT, mcp_protocol_version TEXT, mcp_session_id TEXT, "
   + "user_id INTEGER, oauth_client_id TEXT, caller TEXT, outcome TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, "
   + "ip TEXT, user_agent TEXT, accept TEXT, accept_language TEXT, referer TEXT, origin TEXT, country TEXT, region TEXT, city TEXT, postal_code TEXT, latitude TEXT, longitude TEXT, "
-  + "timezone TEXT, asn INTEGER, as_organization TEXT, colo TEXT, http_protocol TEXT, tls_version TEXT, is_notrack INTEGER)";
+  + "timezone TEXT, asn INTEGER, as_organization TEXT, colo TEXT, http_protocol TEXT, tls_version TEXT, is_notrack INTEGER, "
+  + "visitor_key TEXT, review_finding_count INTEGER, is_clean_review INTEGER, is_pull_request_review INTEGER)";
+// Added later; each may already exist.
+const SCHEMA_CHANGE_STATEMENT_LIST = [
+  "ALTER TABLE session_log ADD COLUMN visitor_key TEXT",
+  "ALTER TABLE session_log ADD COLUMN review_finding_count INTEGER",
+  "ALTER TABLE session_log ADD COLUMN is_clean_review INTEGER",
+  "ALTER TABLE session_log ADD COLUMN is_pull_request_review INTEGER",
+];
+// A visitor's tracked rows in sessions: a gap of over 30 minutes since their previous row starts the next session.
+const VISITOR_SESSION_VIEW_STATEMENT_STRING = "CREATE VIEW IF NOT EXISTS visitor_session AS "
+  + "WITH gap AS (SELECT id, visitor_key, created_at, mcp_tool, review_finding_count, is_clean_review, "
+  + "CASE WHEN LAG(created_at) OVER visitor_window IS NULL OR (julianday(created_at) - julianday(LAG(created_at) OVER visitor_window)) * 1440 > 30 THEN 1 ELSE 0 END AS is_new_session "
+  + "FROM session_log WHERE is_notrack IS NOT 1 AND visitor_key IS NOT NULL WINDOW visitor_window AS (PARTITION BY visitor_key ORDER BY created_at, id)), "
+  + "numbered AS (SELECT *, SUM(is_new_session) OVER (PARTITION BY visitor_key ORDER BY created_at, id) AS session_number FROM gap) "
+  + "SELECT visitor_key, session_number, MIN(created_at) AS started_at, MAX(created_at) AS ended_at, COUNT(*) AS request_count, group_concat(DISTINCT mcp_tool) AS mcp_tool_list, "
+  + "COUNT(review_finding_count) AS review_round_count, (SELECT last_review.is_clean_review FROM numbered AS last_review WHERE last_review.visitor_key = numbered.visitor_key "
+  + "AND last_review.session_number = numbered.session_number AND last_review.review_finding_count IS NOT NULL ORDER BY last_review.created_at DESC, last_review.id DESC LIMIT 1) AS is_last_review_clean "
+  + "FROM numbered GROUP BY visitor_key, session_number";
 let schemaPromise;
 
 /**
@@ -43,11 +63,12 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
   const addSessionRowForResponse = async () => {
     try {
       const mcpDict = await mcpDictPromise;
-      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict });
+      const userIdInteger = await getUserIdIntegerFrom(env, request, response, ctx);
+      const visitorKeyString = await getVisitorKeyString(env, request, userIdInteger);
+      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString });
       if (!env.DB) return;
       await addSessionRow(env, request, response, {
-        sessionTypeString, startMillisecondInteger, sessionDict, mcpDict,
-        userIdInteger: await getUserIdIntegerFrom(env, request, response, ctx),
+        sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString,
         oauthClientIdString: ctx.auth?.clientId,
       });
     } catch (error) {
@@ -123,7 +144,7 @@ async function getUserIdIntegerByCookieString(env, cookieString) {
   return sessionRow?.user_id ?? null;
 }
 
-async function addSessionRow(env, request, response, { sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, oauthClientIdString }) {
+async function addSessionRow(env, request, response, { sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString, oauthClientIdString }) {
   const cfDict = request.cf || {};
   const usageDict = sessionDict.usage || {};
   const rowDict = {
@@ -135,7 +156,8 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
     accept_language: request.headers.get("accept-language"), referer: request.headers.get("referer"), origin: request.headers.get("origin"),
     country: cfDict.country, region: cfDict.region, city: cfDict.city, postal_code: cfDict.postalCode, latitude: cfDict.latitude, longitude: cfDict.longitude, timezone: cfDict.timezone,
     asn: cfDict.asn, as_organization: cfDict.asOrganization, colo: cfDict.colo, http_protocol: cfDict.httpProtocol, tls_version: cfDict.tlsVersion,
-    is_notrack: sessionDict.isNotrack ? 1 : 0,
+    is_notrack: sessionDict.isNotrack ? 1 : 0, visitor_key: visitorKeyString, review_finding_count: sessionDict.reviewFindingCountInteger,
+    is_clean_review: getIntegerFromBoolean(sessionDict.isCleanReview), is_pull_request_review: getIntegerFromBoolean(sessionDict.isPullRequestReview),
   };
   await getSchemaReadyPromise(env);
   const columnStringList = Object.keys(rowDict);
@@ -143,10 +165,26 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
     .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
 }
 
+function getIntegerFromBoolean(booleanOrUndefined) {
+  return booleanOrUndefined === undefined ? null : Number(booleanOrUndefined);
+}
+
 function getSchemaReadyPromise(env) {
-  schemaPromise ??= env.DB.prepare(SCHEMA_STATEMENT_STRING).run().catch((error) => {
+  schemaPromise ??= addSchema(env).catch((error) => {
     schemaPromise = null;
     throw error;
   });
   return schemaPromise;
+}
+
+async function addSchema(env) {
+  await env.DB.prepare(SCHEMA_STATEMENT_STRING).run();
+  for (const statementString of SCHEMA_CHANGE_STATEMENT_LIST) {
+    try {
+      await env.DB.prepare(statementString).run();
+    } catch (error) {
+      if (!/duplicate column/i.test(error.message)) throw error;
+    }
+  }
+  await env.DB.prepare(VISITOR_SESSION_VIEW_STATEMENT_STRING).run();
 }

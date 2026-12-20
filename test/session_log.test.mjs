@@ -9,6 +9,7 @@ const TEST_SECRET_DIFF_STRING = "+const testSecretContentString = 'never logged'
 
 test("an MCP tool call logs method, tool, client, caller, usage, IP and whether it is ours, but not the diff or the answer", async () => {
   const { env, ctx, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
+  env.VISITOR_HASH_SECRET = "test-secret";
   const request = new Request(`${SITE_URL_STRING}/mcp?notrack`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7", "User-Agent": "claude-code/9.9" },
@@ -16,7 +17,8 @@ test("an MCP tool call logs method, tool, client, caller, usage, IP and whether 
       _meta: { "io.modelcontextprotocol/clientInfo": { name: "claude-code", version: "9.9" }, "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }),
   });
   const response = await getLoggedResponse(request, env, ctx, async () => {
-    Object.assign(ctx.sessionDict, { callerString: "anonymous", outcomeString: "agent", usage: { input_tokens: 10, output_tokens: 20 } });
+    Object.assign(ctx.sessionDict, { callerString: "anonymous", outcomeString: "agent", usage: { input_tokens: 10, output_tokens: 20 },
+      reviewFindingCountInteger: 3, isCleanReview: false, isPullRequestReview: true });
     return new Response("the answer, never logged", { headers: { "Content-Type": "text/event-stream" } });
   });
   assert.equal(await response.text(), "the answer, never logged");
@@ -27,8 +29,10 @@ test("an MCP tool call logs method, tool, client, caller, usage, IP and whether 
   assert.deepEqual([rowDict.caller, rowDict.outcome, rowDict.input_tokens, rowDict.output_tokens], ["anonymous", "agent", 10, 20]);
   assert.deepEqual([rowDict.ip, rowDict.user_agent, rowDict.status], ["203.0.113.7", "claude-code/9.9", 200]);
   assert.equal(rowDict.is_notrack, 1);
+  assert.match(rowDict.visitor_key, /^anon:[0-9a-f]{16}$/);
+  assert.deepEqual([rowDict.review_finding_count, rowDict.is_clean_review, rowDict.is_pull_request_review], [3, 0, 1]);
   assert.ok(!JSON.stringify(insertList).includes("never logged"));
-  assert.deepEqual(dataPointList.at(-1).blobs, ["mcp", "/mcp", "", "", "notrack", "person", "tools/call", "review_code_changes", "claude-code"]);
+  assert.deepEqual(dataPointList.at(-1).blobs, ["mcp", "/mcp", "", "", "notrack", "person", "tools/call", "review_code_changes", "claude-code", rowDict.visitor_key]);
 });
 
 test("a signed-in account call logs the user; an HTML page is a page view; a Markdown fetch is an agent fetch; a stylesheet logs nothing", async () => {

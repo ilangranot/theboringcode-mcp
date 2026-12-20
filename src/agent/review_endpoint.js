@@ -18,7 +18,9 @@ export async function getReviewResponse(request, env, sessionDict) {
   const diffString = await request.text();
   if (diffString.length > MAX_DIFF_BYTE_INTEGER) return new Response("Diff too large: review at most 1 MB at a time.\n", { status: 413, headers: HEADER_DICT });
   const startMillisecondInteger = Date.now();
-  const reportString = getReviewReportString(getReviewFindingList(diffString));
+  const reviewFindingList = getReviewFindingList(diffString);
+  const reportString = getReviewReportString(reviewFindingList);
+  if (sessionDict) Object.assign(sessionDict, { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0, isPullRequestReview: false });
   addInteractionDataPoint(env, { surfaceString: "review", toolString: "review", callerString: "anonymous", outcomeString: "tool", startMillisecondInteger, sessionDict });
   return new Response(reportString, { headers: HEADER_DICT });
 }

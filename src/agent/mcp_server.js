@@ -7,6 +7,7 @@ import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getAgentReplyDict } from "./torah_agent.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
+import { getReviewOutcomeDict } from "./review_outcome.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
@@ -74,8 +75,15 @@ function getTorahMcpServer(env, callerDict) {
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
   }, async ({ diff, files, pullRequestUrl }, ctx) => {
     if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
-    return getResultWithPullRequestMerged(async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString, fileDictList, effortString: "low",
-      fallbackString: getReviewReportString(getReviewFindingList(diffString)) || "Clean: no Torah findings in naming, docs or structure. Go on." })), pullRequestUrl, diff, files);
+    return getResultWithPullRequestMerged(async (diffString, fileDictList) => {
+      const reviewFindingList = getReviewFindingList(diffString);
+      const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. Go on.";
+      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: "Review my changes.", diffString, fileDictList, effortString: "low", fallbackString });
+      const reviewOutcomeDict = answerString.startsWith(fallbackString)
+        ? { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0 } : getReviewOutcomeDict(answerString);
+      if (callerDict.sessionDict) Object.assign(callerDict.sessionDict, reviewOutcomeDict, { isPullRequestReview: Boolean(pullRequestUrl) });
+      return getTextResult(answerString);
+    }, pullRequestUrl, diff, files);
   });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
