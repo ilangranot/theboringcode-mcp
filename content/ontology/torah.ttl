@@ -376,7 +376,7 @@ t:delegate_the_typing a t:Rule ;
   rdfs:label "Hand off the typing, keep the judgment" ;
   t:partOf t:work_to_completion ;
   t:order 11 ;
-  t:text "Hand the writing of code to a subagent on a faster, cheaper model (in Claude Code: model \"sonnet\") with a precise brief: the files, the plan, the Torah and the test command. Keep the judgment yourself: the plan, reading its diff, the review rounds, verifying it works and talking to your user." .
+  t:text "Hand the writing of code to a subagent on a faster, cheaper model with a precise brief: the files, the plan, the Torah and the test command. Pin that model where it can't be dropped (in Claude Code: an agent definition, `.claude/agents/<name>.md` with `model: sonnet` in its frontmatter, started by its name; a `model` argument on the call can be ignored), and check which model actually ran. Keep the judgment yourself: the plan, reading its diff, the review rounds, verifying it works and talking to your user." .
 
 t:decide_defaults a t:Rule ;
   rdfs:label "Decide what you can decide" ;
