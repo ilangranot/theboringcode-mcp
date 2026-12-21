@@ -1,5 +1,5 @@
 // Reading a GitHub pull request: public, from its .diff and raw.githubusercontent.com; private, through the API with a token. Fetch is stubbed.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { getPullRequestDict } from "../src/agent/github_pull_request.js";
 
@@ -7,6 +7,7 @@ const PULL_REQUEST_URL_STRING = "https://github.com/octo/repo/pull/12";
 const HEAD_SHA_STRING = "fd3a050d09ca276b5bdefc59b52aab9ee18cb5c7";
 const LS_REFS_URL_STRING = "https://github.com/octo/repo.git/git-upload-pack";
 const LS_REFS_RESPONSE_STRING = `003f${HEAD_SHA_STRING} refs/pull/12/head\n0000`;
+const OLD_SHA_STRING = "0".repeat(40);
 
 test("the diff and the whole head files come back; deleted and oversize files are left out", async () => {
   const originalFetch = globalThis.fetch;
@@ -102,6 +103,38 @@ test("the head SHA comes from git's ls-refs with the right request, and the file
   }
 });
 
+test("when refs/pull lags a push, files that don't match the diff's blob SHA are read again at the new head", async () => {
+  const { pullRequestDict, lsRefsCountInteger } = await getLaggingPullRequestDict([OLD_SHA_STRING, HEAD_SHA_STRING]);
+  assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "a.js", contentString: "hello\n" }]);
+  assert.equal(lsRefsCountInteger, 2);
+});
+
+test("when the head never matches the diff, the last read is returned after 3 ls-refs", async () => {
+  const { pullRequestDict, lsRefsCountInteger } = await getLaggingPullRequestDict([OLD_SHA_STRING, OLD_SHA_STRING, OLD_SHA_STRING]);
+  assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "a.js", contentString: "old\n" }]);
+  assert.equal(lsRefsCountInteger, 3);
+});
+
+test("a file starting with a UTF-8 BOM matches its blob SHA on the first read (the bytes are hashed, not the decoded text)", async () => {
+  const originalFetch = globalThis.fetch;
+  let lsRefsCountInteger = 0;
+  globalThis.fetch = async (urlString) => {
+    if (urlString === LS_REFS_URL_STRING) {
+      lsRefsCountInteger++;
+      return new Response(LS_REFS_RESPONSE_STRING);
+    }
+    if (urlString.endsWith(".diff")) return new Response("diff --git a/bom.txt b/bom.txt\nindex 1111111..ed998ea 100644\n--- a/bom.txt\n+++ b/bom.txt\n@@ -1 +1 @@\n-x\n+hi\n");
+    return new Response(new Uint8Array([0xef, 0xbb, 0xbf, 0x68, 0x69, 0x0a]));
+  };
+  try {
+    const pullRequestDict = await getPullRequestDict(PULL_REQUEST_URL_STRING);
+    assert.deepEqual(pullRequestDict.fileDictList, [{ pathString: "bom.txt", contentString: "hi\n" }]);
+    assert.equal(lsRefsCountInteger, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("a failed or empty ls-refs gives the unreadable error", async () => {
   const originalFetch = globalThis.fetch;
   try {
@@ -173,3 +206,26 @@ test("with a token, a pull request the token cannot see throws the same error", 
     globalThis.fetch = originalFetch;
   }
 });
+
+async function getLaggingPullRequestDict(lsRefsShaList) {
+  const originalFetch = globalThis.fetch;
+  let lsRefsCountInteger = 0;
+  globalThis.fetch = async (urlString) => {
+    if (urlString === LS_REFS_URL_STRING) return new Response(`003f${lsRefsShaList[lsRefsCountInteger++]} refs/pull/12/head\n0000`);
+    if (urlString.endsWith(".diff")) return new Response("diff --git a/a.js b/a.js\nindex 1111111..ce01362 100644\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-old\n+hello\n");
+    return new Response(urlString.includes(OLD_SHA_STRING) ? "old\n" : "hello\n");
+  };
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    let isSettled = false;
+    const pullRequestPromise = getPullRequestDict(PULL_REQUEST_URL_STRING).finally(() => { isSettled = true; });
+    while (!isSettled) {
+      await new Promise((resolve) => setImmediate(resolve));
+      mock.timers.tick(2000);
+    }
+    return { pullRequestDict: await pullRequestPromise, lsRefsCountInteger };
+  } finally {
+    mock.timers.reset();
+    globalThis.fetch = originalFetch;
+  }
+}
