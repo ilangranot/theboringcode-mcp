@@ -1,6 +1,6 @@
 // Reads a public GitHub pull request without api.github.com (60 requests an hour per shared Workers IP): the diff comes from github.com/.../pull/N.diff, the changed paths are parsed from it, and each whole head file comes from raw.githubusercontent.com at the head commit's SHA (read from git's ls-refs, not the API), so a cached copy is never stale.
 // refs/pull/N/head can lag a push by seconds while the .diff is already new, so each file's git blob SHA is checked against the diff's `index old..new` line; on a mismatch the head is read again (3 tries, 2 s apart).
-// With an installation token it reads a private one through the API instead: the diff, head.sha, the changed paths, and each whole file at that sha.
+// With a user access token it reads a private one through the API instead: the diff, head.sha, the changed paths, and each whole file at that sha.
 export const PULL_REQUEST_URL_REGEX = /^https:\/\/github\.com\/(?!\.+\/)([\w.-]+)\/(?!\.+\/)([\w.-]+)\/pull\/(\d+)\/?$/;
 const MAX_CHARACTER_COUNT_INTEGER = 1000000;
 const GITHUB_HEADER_DICT = { "User-Agent": "theboringcode.dev" };
