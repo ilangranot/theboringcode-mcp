@@ -1,7 +1,7 @@
 // TBC's memory per user and project, in a real SQLite: round trip, caps, isolation, projects, expiry and deletion.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString, getSignedInMemoryString } from "../src/agent/tbc_memory.js";
+import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString, getProjectCountByUserId, getSignedInMemoryString } from "../src/agent/tbc_memory.js";
 import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 const { testDatabase, DB } = getSqliteD1Dict();
@@ -104,4 +104,13 @@ test("a project reads only its own rounds, rows from before projects are in the 
   assert.ok(noneString.includes("in none") && noneString.includes("an old row") && !noneString.includes("in alpha") && !noneString.includes("project="));
   const allString = await getSignedInMemoryString(env, userIdInteger);
   assert.ok(allString.includes('project="acme/alpha"') && allString.includes('project="acme/beta"') && allString.includes("in none") && allString.includes("an old row"));
+});
+
+test("the project count is the user's distinct named projects in the last days", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  for (const projectString of ["acme/alpha", "acme/alpha", "acme/beta", ""]) await addMemoryRow(env, userIdInteger, { ...getRoundDict("a round"), projectString });
+  assert.equal(await getProjectCountByUserId(env, userIdInteger, 30), 2);
+  assert.equal(await getProjectCountByUserId(env, getNewUserIdInteger(), 30), 0);
+  testDatabase.prepare("UPDATE tbc_memory SET created_at = '2020-01-01T00:00:00.000Z' WHERE user_id = ? AND project = 'acme/beta'").run(userIdInteger);
+  assert.equal(await getProjectCountByUserId(env, userIdInteger, 30), 1);
 });

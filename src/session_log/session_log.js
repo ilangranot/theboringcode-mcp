@@ -97,12 +97,14 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
  * @param {object} env Worker env with DB
  * @param {number} userIdInteger the user's id
  * @param {number} dayInteger how many days back
- * @returns {Promise<Array<{surfaceString: string, callInteger: number, inputTokenInteger: number, outputTokenInteger: number}>>} one row per chat or tool, most used first
+ * @returns {Promise<Array<{surfaceString: string, callInteger: number, inputTokenInteger: number, outputTokenInteger: number, cacheReadTokenInteger: number, cacheWriteTokenInteger: number, largestCallPromptTokenInteger: number}>>} one row per chat or tool, most used first; largestCallPromptTokenInteger is the whole prompt (input + cache read + cache write) of its biggest call
  */
 export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
   await getSchemaReadyPromise(env);
   const { results: usageRowList } = await env.DB.prepare("SELECT CASE WHEN path = '/api/chat' THEN 'chat' ELSE mcp_tool END AS surfaceString, COUNT(*) AS callInteger, "
-    + "COALESCE(SUM(input_tokens), 0) AS inputTokenInteger, COALESCE(SUM(output_tokens), 0) AS outputTokenInteger FROM session_log "
+    + "COALESCE(SUM(input_tokens), 0) AS inputTokenInteger, COALESCE(SUM(output_tokens), 0) AS outputTokenInteger, "
+    + "COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokenInteger, COALESCE(SUM(cache_write_tokens), 0) AS cacheWriteTokenInteger, "
+    + "COALESCE(MAX(COALESCE(input_tokens, 0) + COALESCE(cache_read_tokens, 0) + COALESCE(cache_write_tokens, 0)), 0) AS largestCallPromptTokenInteger FROM session_log "
     + "WHERE user_id = ? AND created_at > ? AND status < 400 AND (path = '/api/chat' OR (session_type = 'mcp_account' AND mcp_tool IS NOT NULL)) GROUP BY surfaceString ORDER BY callInteger DESC")
     .bind(userIdInteger, new Date(Date.now() - dayInteger * DAY_MILLISECOND_INTEGER).toISOString()).all();
   return usageRowList;

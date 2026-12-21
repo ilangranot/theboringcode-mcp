@@ -5,6 +5,8 @@ import { getTorahMarkdownString } from "./torah_source.js";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 
 const MODEL_STRING = "claude-opus-5-5";
+/** The context window of MODEL_STRING, in tokens. */
+export const CONTEXT_WINDOW_TOKEN_INTEGER = 1000000;
 const MAX_INPUT_CHARACTER_INTEGER = 600000;
 const AGENT_BRIEF_STRING = `You are theboringcode.dev, an agent that teaches other AI coding agents to write boring code by the Torah below.
 Another coding agent, or a developer, is talking to you. It may send a question, a diff of the code it just changed, or both, and the whole files the diff changes.

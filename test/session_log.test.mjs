@@ -56,15 +56,15 @@ test("an account's usage counts its chats and MCP tool calls that went through, 
     const boundDict = { valueList: [], bind: (...valueList) => Object.assign(boundDict, { valueList }) };
     return Object.assign(boundDict, { run: async () => statement.run(...boundDict.valueList), all: async () => ({ results: statement.all(...boundDict.valueList).map((row) => ({ ...row })) }) });
   } } };
-  testDatabase.exec("CREATE TABLE session_log (created_at TEXT, session_type TEXT, path TEXT, status INTEGER, mcp_tool TEXT, user_id INTEGER, input_tokens INTEGER, output_tokens INTEGER)");
+  testDatabase.exec("CREATE TABLE session_log (created_at TEXT, session_type TEXT, path TEXT, status INTEGER, mcp_tool TEXT, user_id INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER)");
   const nowString = new Date().toISOString();
-  const insertStatement = testDatabase.prepare("INSERT INTO session_log (created_at, session_type, path, status, mcp_tool, user_id, input_tokens, output_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-  [[nowString, "account_api", "/api/chat", 200, null, 7, 100, 50], [nowString, "account_api", "/api/chat", 200, null, 7, 10, 5], [nowString, "mcp_account", "/mcp/account", 200, "review_code_changes", 7, 1, 2],
-    [nowString, "account_api", "/api/chat", 400, null, 7, null, null], [nowString, "account_api", "/api/me", 200, null, 7, null, null], [nowString, "account_api", "/api/chat", 200, null, 8, 9, 9],
-    ["2020-01-01T00:00:00.000Z", "account_api", "/api/chat", 200, null, 7, 9, 9]].forEach((valueList) => insertStatement.run(...valueList));
+  const insertStatement = testDatabase.prepare("INSERT INTO session_log (created_at, session_type, path, status, mcp_tool, user_id, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  [[nowString, "account_api", "/api/chat", 200, null, 7, 100, 50, 1000, 200], [nowString, "account_api", "/api/chat", 200, null, 7, 10, 5, 0, 0], [nowString, "mcp_account", "/mcp/account", 200, "review_code_changes", 7, 1, 2, 300, 0],
+    [nowString, "account_api", "/api/chat", 400, null, 7, null, null, null, null], [nowString, "account_api", "/api/me", 200, null, 7, null, null, null, null], [nowString, "account_api", "/api/chat", 200, null, 8, 9, 9, 9, 9],
+    ["2020-01-01T00:00:00.000Z", "account_api", "/api/chat", 200, null, 7, 9, 9, 9, 9]].forEach((valueList) => insertStatement.run(...valueList));
   assert.deepEqual(await getUsageRowListByUserId(env, 7, 30), [
-    { surfaceString: "chat", callInteger: 2, inputTokenInteger: 110, outputTokenInteger: 55 },
-    { surfaceString: "review_code_changes", callInteger: 1, inputTokenInteger: 1, outputTokenInteger: 2 },
+    { surfaceString: "chat", callInteger: 2, inputTokenInteger: 110, outputTokenInteger: 55, cacheReadTokenInteger: 1000, cacheWriteTokenInteger: 200, largestCallPromptTokenInteger: 1300 },
+    { surfaceString: "review_code_changes", callInteger: 1, inputTokenInteger: 1, outputTokenInteger: 2, cacheReadTokenInteger: 300, cacheWriteTokenInteger: 0, largestCallPromptTokenInteger: 301 },
   ]);
 });
 

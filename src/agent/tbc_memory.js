@@ -88,6 +88,21 @@ export async function deleteMemoryByUserId(env, userIdInteger) {
 }
 
 /**
+ * Counts the named projects a user's remembered rounds belong to.
+ *
+ * @param {object} env Worker env with DB
+ * @param {number} userIdInteger the signed-in user's id
+ * @param {number} dayInteger how many days back
+ * @returns {Promise<number>} the distinct projects, not counting rounds without one
+ */
+export async function getProjectCountByUserId(env, userIdInteger, dayInteger) {
+  await getSchemaReadyPromise(env);
+  const { projectCountInteger } = await env.DB.prepare("SELECT COUNT(DISTINCT project) AS projectCountInteger FROM tbc_memory WHERE user_id = ? AND created_at > ? AND project != ''")
+    .bind(userIdInteger, new Date(Date.now() - dayInteger * DAY_MILLISECOND_INTEGER).toISOString()).first();
+  return projectCountInteger;
+}
+
+/**
  * Deletes every round older than 30 days.
  *
  * @param {object} env Worker env with DB
