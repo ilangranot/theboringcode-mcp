@@ -10,10 +10,19 @@ test("a request records its type, path, referrer host, notrack, person or bot, M
   addRequestDataPoint(env, personRequest, new Response("", { status: 200 }), { sessionTypeString: "page_view", isNotrack: false, mcpDict: {} });
   addRequestDataPoint(env, new Request("https://theboringcode.dev/mcp", { headers: { "User-Agent": "Googlebot/2.1" } }), new Response("", { status: 401 }),
     { sessionTypeString: "mcp", isNotrack: true, mcpDict: { mcp_method: "initialize", mcp_client_name: "cursor" }, visitorKeyString: "anon:0123456789abcdef" });
-  assert.deepEqual(dataPointList[0], { indexes: ["/graph"], blobs: ["page_view", "/graph", "news.ycombinator.com", "", "tracked", "person", "", "", "", ""], doubles: [200] });
-  assert.deepEqual(dataPointList[1].blobs.slice(4), ["notrack", "bot", "initialize", "", "cursor", "anon:0123456789abcdef"]);
-  assert.deepEqual(dataPointList[1].doubles, [401]);
+  assert.deepEqual(dataPointList[0], { indexes: ["/graph"], blobs: ["page_view", "/graph", "news.ycombinator.com", "", "tracked", "person", "", "", "", "", ""], doubles: [200, 0] });
+  assert.deepEqual(dataPointList[1].blobs.slice(4), ["notrack", "bot", "initialize", "", "cursor", "anon:0123456789abcdef", ""]);
+  assert.deepEqual(dataPointList[1].doubles, [401, 0]);
   addRequestDataPoint(env, new Request(`https://theboringcode.dev/${"a".repeat(200)}`), new Response("", { status: 404 }), { sessionTypeString: "page_view", isNotrack: false, mcpDict: {} });
   assert.equal(dataPointList[2].indexes[0].length, 96);
   assert.doesNotThrow(() => addRequestDataPoint({}, personRequest, new Response(""), { sessionTypeString: "page_view", isNotrack: false, mcpDict: {} }));
+});
+
+test("a review records its outcome in blob11 and its finding count in double2, so Grafana can chart how often TBC finds the code clean", () => {
+  const dataPointList = [];
+  const env = { STATS_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) } };
+  const reviewRequest = new Request("https://theboringcode.dev/mcp", { method: "POST" });
+  addRequestDataPoint(env, reviewRequest, new Response(""), { sessionTypeString: "mcp", isNotrack: false, mcpDict: { mcp_tool: "review_code_changes" }, reviewFindingCountInteger: 3, isCleanReview: false });
+  addRequestDataPoint(env, reviewRequest, new Response(""), { sessionTypeString: "mcp", isNotrack: false, mcpDict: { mcp_tool: "review_code_changes" }, reviewFindingCountInteger: 0, isCleanReview: true });
+  assert.deepEqual(dataPointList.map((dataPoint) => [dataPoint.blobs[10], dataPoint.doubles[1]]), [["findings", 3], ["clean", 0]]);
 });

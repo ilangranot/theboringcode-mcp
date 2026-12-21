@@ -32,7 +32,8 @@ test("an MCP tool call logs method, tool, client, caller, usage, IP and whether 
   assert.match(rowDict.visitor_key, /^anon:[0-9a-f]{16}$/);
   assert.deepEqual([rowDict.review_finding_count, rowDict.is_clean_review, rowDict.is_pull_request_review], [3, 0, 1]);
   assert.ok(!JSON.stringify(insertList).includes("never logged"));
-  assert.deepEqual(dataPointList.at(-1).blobs, ["mcp", "/mcp", "", "", "notrack", "person", "tools/call", "review_code_changes", "claude-code", rowDict.visitor_key]);
+  assert.deepEqual(dataPointList.at(-1).blobs, ["mcp", "/mcp", "", "", "notrack", "person", "tools/call", "review_code_changes", "claude-code", rowDict.visitor_key, "findings"]);
+  assert.deepEqual(dataPointList.at(-1).doubles, [200, rowDict.review_finding_count]);
 });
 
 test("a signed-in account call logs the user; an HTML page is a page view; a Markdown fetch is an agent fetch; a stylesheet logs nothing", async () => {

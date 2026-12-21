@@ -65,7 +65,8 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
       const mcpDict = await mcpDictPromise;
       const userIdInteger = await getUserIdIntegerFrom(env, request, response, ctx);
       const visitorKeyString = await getVisitorKeyString(env, request, userIdInteger);
-      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString });
+      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString,
+        reviewFindingCountInteger: sessionDict.reviewFindingCountInteger, isCleanReview: sessionDict.isCleanReview });
       if (!env.DB) return;
       await addSessionRow(env, request, response, {
         sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString,
