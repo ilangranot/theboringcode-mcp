@@ -1,4 +1,4 @@
-// TBC's memory per user, in a real SQLite: round trip, caps, isolation, expiry and deletion.
+// TBC's memory per user and project, in a real SQLite: round trip, caps, isolation, projects, expiry and deletion.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMemoryRow, deleteExpiredMemory, deleteMemoryByUserId, getMemoryString, getSignedInMemoryString } from "../src/agent/tbc_memory.js";
@@ -89,4 +89,19 @@ test("getSignedInMemoryString gives the rounds, or a marker when there are none 
   assert.match(await getSignedInMemoryString(env, userIdInteger), /remembered message/);
   const brokenEnv = { DB: { batch: async () => [], prepare: () => ({ bind: () => ({ all: async () => { throw new Error("D1 down"); } }) }) } };
   assert.equal(await getSignedInMemoryString(brokenEnv, userIdInteger), "(earlier rounds could not be read this time)");
+});
+
+test("a project reads only its own rounds, rows from before projects are in the \"\" bucket, and the chat memory has every project, labelled", async () => {
+  const userIdInteger = getNewUserIdInteger();
+  await addMemoryRow(env, userIdInteger, { ...getRoundDict("in alpha"), projectString: "acme/alpha" });
+  await addMemoryRow(env, userIdInteger, { ...getRoundDict("in beta"), projectString: "acme/beta" });
+  await addMemoryRow(env, userIdInteger, getRoundDict("in none"));
+  testDatabase.prepare("INSERT INTO tbc_memory (user_id, created_at, tool, message) VALUES (?, ?, 'talk_to_theboringcode', 'an old row')").run(userIdInteger, new Date().toISOString());
+  const alphaString = await getMemoryString(env, userIdInteger, "acme/alpha");
+  assert.ok(alphaString.includes("in alpha") && !alphaString.includes("in beta") && !alphaString.includes("in none"));
+  assert.match(alphaString, /<round at="[^"]+" tool="review_code_changes" project="acme\/alpha">/);
+  const noneString = await getMemoryString(env, userIdInteger, "");
+  assert.ok(noneString.includes("in none") && noneString.includes("an old row") && !noneString.includes("in alpha") && !noneString.includes("project="));
+  const allString = await getSignedInMemoryString(env, userIdInteger);
+  assert.ok(allString.includes('project="acme/alpha"') && allString.includes('project="acme/beta"') && allString.includes("in none") && allString.includes("an old row"));
 });

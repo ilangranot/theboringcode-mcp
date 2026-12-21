@@ -138,6 +138,31 @@ test("a signed-in user's second call gets the first round as <memory>; a first c
   await anonymousClient.close();
 });
 
+test("a user's two projects keep separate memory; a pullRequestUrl's owner/repo wins over `project`; no project is its own bucket", async () => {
+  const mcpClient = await getConnectedClient(getAccountDict(9));
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "about alpha", project: " Acme/Alpha " } });
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "about beta", project: "acme/beta" } });
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "about none" } });
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "about the pull request", project: "acme/beta", pullRequestUrl: "https://github.com/Octo/Repo/pull/12" } });
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "ask alpha", project: "acme/alpha" } });
+  assert.ok(agentMemoryString.includes("about alpha") && !agentMemoryString.includes("about beta") && !agentMemoryString.includes("about none") && !agentMemoryString.includes("about the pull request"));
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "ask beta", project: "acme/beta" } });
+  assert.ok(agentMemoryString.includes("about beta") && !agentMemoryString.includes("about alpha"));
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "ask the pull request", pullRequestUrl: "https://github.com/octo/repo/pull/13" } });
+  assert.ok(agentMemoryString.includes("about the pull request") && !agentMemoryString.includes("about beta"));
+  await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "ask none" } });
+  assert.ok(agentMemoryString.includes("about none") && !agentMemoryString.includes("about alpha"));
+  await mcpClient.close();
+});
+
+test("a `project` with markup is an error result and writes no memory row", async () => {
+  const mcpClient = await getConnectedClient(getAccountDict(10));
+  const result = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Hi", project: 'a"><x' } });
+  assert.equal(result.isError, true);
+  assert.equal(testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM tbc_memory WHERE user_id = 10").get().rowCount, 0);
+  await mcpClient.close();
+});
+
 test("review_code_changes passes `message` to the agent in place of the fixed sentence", async () => {
   const mcpClient = await getConnectedClient();
   await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "d", message: "I fixed 1 and 2; declined 3 because X" } });
