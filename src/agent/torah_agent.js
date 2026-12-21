@@ -29,18 +29,19 @@ The Torah:
  * Asks theboringcode.dev's agent about a message and/or a diff and the whole files it changes, with the deterministic findings attached.
  *
  * @param {object} env Worker env with ASSETS and ANTHROPIC_API_KEY
- * @param {string} messageString what the customer's agent says or asks; may be empty
- * @param {string} diffString a unified diff of its changes; may be empty
- * @param {string} [apiKeyString] the Anthropic key to use: a customer's own, or by default ours
- * @param {Array<{role: string, content: string}>} [historyMessageList] earlier turns of the conversation, oldest first
- * @param {string} [effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
- * @param {Array<{pathString: string, contentString: string}>} [fileDictList] the whole files the diff changes, and any others the agent asked for
- * @param {string} [memoryString] this user's earlier rounds with you, newest first, from getMemoryString, or a marker when there are none or they could not be read; empty for an anonymous caller
- * @param {string} [jiraIssueString] the Jira story the change is for, from getJiraIssueString; empty when there is none
+ * @param {object} requestDict what to ask, by name:
+ * @param {string} requestDict.messageString what the customer's agent says or asks; may be empty
+ * @param {string} [requestDict.diffString] a unified diff of its changes; empty by default
+ * @param {string} [requestDict.apiKeyString] the Anthropic key to use: a customer's own, or by default ours
+ * @param {Array<{role: string, content: string}>} [requestDict.historyMessageList] earlier turns of the conversation, oldest first
+ * @param {string} [requestDict.effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
+ * @param {Array<{pathString: string, contentString: string}>} [requestDict.fileDictList] the whole files the diff changes, and any others the agent asked for
+ * @param {string} [requestDict.memoryString] this user's earlier rounds with you, newest first, from getMemoryString, or a marker when there are none or they could not be read; empty for an anonymous caller
+ * @param {string} [requestDict.jiraIssueString] the Jira story the change is for, from getJiraIssueString; empty when there is none
  * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message, diff and files together exceed 600,000 characters
  */
-export async function getAgentReplyDict(env, messageString, diffString, apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "") {
+export async function getAgentReplyDict(env, { messageString, diffString = "", apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
   const fileString = fileDictList.map((fileDict) => `<file path="${fileDict.pathString}">\n${fileDict.contentString}\n</file>`).join("\n");
   if (messageString.length + diffString.length + fileString.length > MAX_INPUT_CHARACTER_INTEGER) throw new Error("Too long: send at most 600,000 characters at a time.");

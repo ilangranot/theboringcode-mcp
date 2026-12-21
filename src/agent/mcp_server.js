@@ -127,7 +127,7 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
     ? await getJiraIssueString(env, callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getAgentReplyDict(env, messageString, diffString, callerDict.apiKeyString, [], effortString, fileDictList, memoryString, jiraIssueString).catch(() => null);
+    const replyDict = await getAgentReplyDict(env, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString }).catch(() => null);
     addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage);
     if (!replyDict?.replyString) return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
     const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);

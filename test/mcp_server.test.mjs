@@ -13,7 +13,7 @@ let agentMemoryString;
 let agentJiraIssueString;
 let jiraLookupList = [];
 mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
-mock.module("../src/agent/torah_agent.js", { namedExports: { getAgentReplyDict: async (env, messageString, diffString, apiKeyString, historyMessageList, effortString, fileDictList, memoryString, jiraIssueString) => {
+mock.module("../src/agent/torah_agent.js", { namedExports: { getAgentReplyDict: async (env, { messageString, diffString, fileDictList, memoryString, jiraIssueString }) => {
   agentCallDict = { diffString, fileDictList };
   agentMessageString = messageString;
   agentMemoryString = memoryString;
