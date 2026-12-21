@@ -108,6 +108,21 @@ export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
   return usageRowList;
 }
 
+/**
+ * Makes sure the session_log table and the visitor_session view exist, once per Worker instance.
+ *
+ * @param {object} env Worker env with DB
+ * @returns {Promise<void>} resolves when the schema is ready
+ * @throws {Error} when D1 refuses a schema statement; the next call tries again
+ */
+export function getSchemaReadyPromise(env) {
+  schemaPromise ??= addSchema(env).catch((error) => {
+    schemaPromise = null;
+    throw error;
+  });
+  return schemaPromise;
+}
+
 async function getMcpDict(request) {
   if (request.method !== "POST" || !new URL(request.url).pathname.startsWith("/mcp")) return {};
   const bodyDict = await request.clone().json().catch(() => null);
@@ -168,14 +183,6 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
 
 function getIntegerFromBoolean(booleanOrUndefined) {
   return booleanOrUndefined === undefined ? null : Number(booleanOrUndefined);
-}
-
-function getSchemaReadyPromise(env) {
-  schemaPromise ??= addSchema(env).catch((error) => {
-    schemaPromise = null;
-    throw error;
-  });
-  return schemaPromise;
 }
 
 async function addSchema(env) {
