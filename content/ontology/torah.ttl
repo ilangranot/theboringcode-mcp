@@ -313,7 +313,7 @@ t:finish_the_job a t:Statement ;
   rdfs:label "Finish the job" ;
   t:partOf t:work_to_completion ;
   t:order 1 ;
-  t:text "Take every task all the way to done without bugging your user. Questions and blockers are the exception, not the workflow." .
+  t:text "Always strive for completion: take every task all the way to done without bugging your user. An open pull request is not done. Questions and blockers are the exception, not the workflow." .
 
 t:start_from_their_work a t:Rule ;
   rdfs:label "Start from their work" ;
@@ -340,7 +340,7 @@ t:story_to_completion a t:Rule ;
   rdfs:label "Each story to completion" ;
   t:partOf t:work_to_completion ;
   t:order 5 ;
-  t:text "For each story picked: read it, move it to their in-progress column, and do the whole thing as this chapter says. Open the pull request without asking, but leave approving and merging it to your user." .
+  t:text "For each story picked: read it, move it to their in-progress column, and do the whole thing as this chapter says. Open the pull request without asking. When its checks pass and the review is clean, merge it yourself into the branch that doesn't release to production (develop, staging), then check it where it was deployed. Leave the merge to your user only when it releases to production, or when their rules require someone else's review and they haven't told you to go ahead without it." .
 
 t:plan_like_an_engineer a t:Rule ;
   rdfs:label "Plan like a good engineer" ;
@@ -364,7 +364,7 @@ t:story_stays_true a t:Rule ;
   rdfs:label "The story stays true" ;
   t:partOf t:work_to_completion ;
   t:order 9 ;
-  t:text "Move the story along their board as things change. If it has no flow of its own, use this one: In Review while the pull request waits for your user, back to In Progress while you fix review comments, Testing once it is merged and you are checking it where it was deployed (if the board has that status), Done once it is released and seen working. Comment on it at every step that matters: the pull request opened, review rounds, merge, what you verified, anything your user must do. The story should tell the whole story without the chat." .
+  t:text "Move the story along their board as things change. If it has no flow of its own, use this one: In Review while the pull request is in review, back to In Progress while you fix review comments, Testing once it is merged and you are checking it where it was deployed (if the board has that status), Done once it is released and seen working. Comment on it at every step that matters: the pull request opened, review rounds, merge, what you verified, anything your user must do. The story should tell the whole story without the chat." .
 
 t:jira_is_the_whole_picture a t:Rule ;
   rdfs:label "Jira is the whole picture" ;

@@ -183,9 +183,11 @@ t:which_step a t:Decision ;
 
 t:which_step__tests a t:Answer ; t:fromDecision t:which_step ; t:order 1 ; t:key "tests" ; rdfs:label "Run the tests and see it working" ; t:next t:done_means_verified .
 t:which_step__pull_request a t:Answer ; t:fromDecision t:which_step ; t:order 2 ; t:key "pull_request" ; rdfs:label "Open the pull request" ; t:next t:story_to_completion .
-t:which_step__ticket a t:Answer ; t:fromDecision t:which_step ; t:order 3 ; t:key "ticket" ; rdfs:label "Move the ticket and comment on it" ; t:next t:story_stays_true .
-t:which_step__approval a t:Answer ; t:fromDecision t:which_step ; t:order 4 ; t:key "approval" ; rdfs:label "Get the user's yes for a step that can't be undone" ; t:next t:yes_for_irreversible .
-t:which_step__one_ask a t:Answer ; t:fromDecision t:which_step ; t:order 5 ; t:key "one_ask" ; rdfs:label "Report in one line with one exact ask" ; t:next t:work_around_blockers .
+t:which_step__merge a t:Answer ; t:fromDecision t:which_step ; t:order 3 ; t:key "merge" ; rdfs:label "Merge it yourself, once checks pass and the review is clean, into the branch that doesn't release to production" ; t:next t:story_to_completion .
+t:which_step__check_deployed a t:Answer ; t:fromDecision t:which_step ; t:order 4 ; t:key "check_deployed" ; rdfs:label "Check it where it was deployed" ; t:next t:done_means_verified .
+t:which_step__ticket a t:Answer ; t:fromDecision t:which_step ; t:order 5 ; t:key "ticket" ; rdfs:label "Move the ticket and comment on it" ; t:next t:story_stays_true .
+t:which_step__approval a t:Answer ; t:fromDecision t:which_step ; t:order 6 ; t:key "approval" ; rdfs:label "Get the user's yes for a step that can't be undone, such as a production release" ; t:next t:yes_for_irreversible .
+t:which_step__one_ask a t:Answer ; t:fromDecision t:which_step ; t:order 7 ; t:key "one_ask" ; rdfs:label "Report in one line with one exact ask" ; t:next t:work_around_blockers .
 
 t:nothing_to_fix a t:Action ;
   rdfs:label "Nothing to fix" ;

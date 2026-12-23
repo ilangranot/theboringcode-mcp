@@ -23,7 +23,7 @@ const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review onl
 // Clients drop a remote tool call after minutes of silence (Claude Code: 5); progress notifications keep it alive while Claude works.
 const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 // Ends the instructions and every clean fallback review, so agents carry a clean change on to released and seen working.
-const WORK_TO_COMPLETION_STRING = "A clean review is not done: finish the story as the Torah's \"Work to completion\" says (pull request, ticket moves, merge their way, check it where it is deployed) until it is released and seen working, then report in one line with one exact ask. Never ask \"should I continue?\" or \"want me to…?\".";
+const WORK_TO_COMPLETION_STRING = "A clean review is not done, and neither is an open pull request. Always strive for completion: finish the story as the Torah's \"Work to completion\" says (pull request, ticket moves, merge it yourself where that doesn't release to production, check it where it is deployed) until it is released and seen working, then report in one line with one exact ask. Never ask \"should I continue?\" or \"want me to…?\".";
 const FILE_LIST_SCHEMA = z.array(z.object({ pathString: z.string().max(1000).regex(/^[^"<>]+$/), contentString: z.string().max(1000000) })).max(100).optional()
   .describe("The whole current content of every file the diff changes, and any other file the review asked for");
 const UNCONNECTED_MESSAGE_STRING = `The pull request could not be read (private, missing, or rate-limited). Paste the \`diff\` and \`files\` instead, or sign in and connect GitHub on ${SITE_URL_STRING}/account to review private repositories.`;
