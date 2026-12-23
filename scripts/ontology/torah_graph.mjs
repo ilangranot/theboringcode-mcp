@@ -7,6 +7,13 @@ const ONTOLOGY_DIR_STRING = "content/ontology";
 const PREFIX_STRING = "PREFIX t: <https://theboringcode.dev/ontology#>\n";
 const ONTOLOGY_NAMESPACE_STRING = "https://theboringcode.dev/ontology#";
 
+// What shapes.ttl can't say: SHACL Core has no recursion over a path, and the validator has no SHACL-SPARQL.
+const DECISION_PROBLEM_LIST = [
+  { messageString: "is on a cycle", patternString: "?node a t:Decision ; (^t:fromDecision/t:next)+ ?node" },
+  { messageString: "is not reachable from any tree", patternString: "{ ?node a t:Decision } UNION { ?node a t:Action } FILTER NOT EXISTS { ?tree t:startsAt/(^t:fromDecision/t:next)* ?node }" },
+  { messageString: "has two answers with the same key", patternString: "?first t:fromDecision ?node ; t:key ?key . ?second t:fromDecision ?node ; t:key ?key . FILTER(?first != ?second)" },
+];
+
 /**
  * Loads the Torah graph and checks it against the SHACL shapes.
  *
@@ -14,13 +21,13 @@ const ONTOLOGY_NAMESPACE_STRING = "https://theboringcode.dev/ontology#";
  * @throws {Error} if the graph does not conform to shapes.ttl
  */
 export async function getValidTorahStore() {
-  const torahStore = getStoreFromFileNameList(["ontology.ttl", "torah.ttl"]);
+  const torahStore = getStoreFromFileNameList(["ontology.ttl", "torah.ttl", "decisions.ttl"]);
   await validateTorahStore(torahStore);
   return torahStore;
 }
 
 /**
- * Checks a Torah graph against shapes.ttl.
+ * Checks a Torah graph against shapes.ttl, and its decision trees for cycles, unreachable nodes and doubled answers.
  *
  * @param {oxigraph.Store} torahStore the graph to check
  * @return {Promise<void>} resolves if the graph conforms
@@ -32,6 +39,9 @@ export async function validateTorahStore(torahStore) {
     const messageList = validationReport.results.map((result) => `${result.focusNode.value} ${result.path?.value ?? ""}: ${result.message.map((message) => message.value).join(", ")}`);
     throw new Error(`Torah graph breaks shapes.ttl:\n${messageList.join("\n")}`);
   }
+  const problemStringList = DECISION_PROBLEM_LIST.flatMap(({ messageString, patternString }) => torahStore
+    .query(`${PREFIX_STRING}SELECT DISTINCT ?node WHERE { ${patternString} }`).map((binding) => `${binding.get("node").value} ${messageString}`));
+  if (problemStringList.length) throw new Error(`Torah graph has broken decision trees:\n${problemStringList.join("\n")}`);
 }
 
 /**

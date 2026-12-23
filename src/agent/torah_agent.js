@@ -1,13 +1,10 @@
 // theboringcode.dev's own agent: Claude, briefed with the Torah, talks to the customer's coding agent.
 // Agent mode runs only when ANTHROPIC_API_KEY is set (a Cloudflare secret); without it callers use free-fallback mode (the deterministic review).
-import Anthropic from "@anthropic-ai/sdk";
+import { getClaudeAnswerDict, getRequestContentDict } from "./agent_request.js";
 import { getTorahMarkdownString } from "./torah_source.js";
-import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 
-const MODEL_STRING = "claude-opus-5-5";
-/** The context window of MODEL_STRING, in tokens. */
+/** The context window of the agent's model (agent_request.js), in tokens. */
 export const CONTEXT_WINDOW_TOKEN_INTEGER = 1000000;
-const MAX_INPUT_CHARACTER_INTEGER = 600000;
 const AGENT_BRIEF_STRING = `You are theboringcode.dev, an agent that teaches other AI coding agents to write boring code by the Torah below.
 Another coding agent, or a developer, is talking to you. It may send a question, a diff of the code it just changed, or both, and the whole files the diff changes.
 - Judge the diff with the whole files in view. If you still need another file to be sure (a caller, a definition, a config), don't guess and don't hedge with "if…":
@@ -45,18 +42,9 @@ The Torah:
  */
 export async function getAgentReplyDict(env, { messageString, diffString = "", apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
-  const fileString = fileDictList.map((fileDict) => `<file path="${fileDict.pathString}">\n${fileDict.contentString}\n</file>`).join("\n");
-  if (messageString.length + diffString.length + fileString.length > MAX_INPUT_CHARACTER_INTEGER) throw new Error("Too long: send at most 600,000 characters at a time.");
-  const findingString = diffString ? getReviewReportString(getReviewFindingList(diffString)) || "Deterministic review: no findings." : "";
-  const response = await new Anthropic({ apiKey: apiKeyString }).beta.messages.create({
-    model: MODEL_STRING,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: effortString },
-    system: [{ type: "text", text: AGENT_BRIEF_STRING + await getTorahMarkdownString(env), cache_control: { type: "ephemeral" } }],
-    messages: [...historyMessageList, { role: "user", content: [memoryString && `<memory>\n${memoryString}\n</memory>`, jiraIssueString && `<jira_issue>\n${jiraIssueString}\n</jira_issue>`, messageString && `<message>\n${messageString}\n</message>`, diffString && `<diff>\n${diffString}\n</diff>`, fileString, findingString].filter(Boolean).join("\n\n") }],
-  });
-  if (response.stop_reason === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage: response.usage };
-  return { replyString: response.content.filter((block) => block.type === "text").map((block) => block.text).join("\n").trim(), usage: response.usage };
+  const { contentString, findingString } = getRequestContentDict({ messageString, diffString, fileDictList, memoryString, jiraIssueString });
+  const { textString, stopReasonString, usage } = await getClaudeAnswerDict({ apiKeyString, effortString,
+    systemString: AGENT_BRIEF_STRING + await getTorahMarkdownString(env), messageList: [...historyMessageList, { role: "user", content: contentString }] });
+  if (stopReasonString === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage };
+  return { replyString: textString, usage };
 }

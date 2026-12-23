@@ -2,7 +2,7 @@
 // what it called, tokens, time and outcome (IP, user agent and location included). Never what was sent or answered: no request or response bodies,
 // query strings or cookie values are stored.
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
-// Each row has a visitor_key (src/session_log/visitor_key.js) and, for a review, only its outcome: finding count, clean or not, pull request or not. The view visitor_session groups a visitor's rows into sessions.
+// Each row has a visitor_key (src/session_log/visitor_key.js) and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
 import { getTokenHashString } from "../account/account_crypto.js";
 import { isNotrackRequest } from "../tracking/notrack.js";
@@ -21,13 +21,15 @@ const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTE
   + "user_id INTEGER, oauth_client_id TEXT, caller TEXT, outcome TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, "
   + "ip TEXT, user_agent TEXT, accept TEXT, accept_language TEXT, referer TEXT, origin TEXT, country TEXT, region TEXT, city TEXT, postal_code TEXT, latitude TEXT, longitude TEXT, "
   + "timezone TEXT, asn INTEGER, as_organization TEXT, colo TEXT, http_protocol TEXT, tls_version TEXT, is_notrack INTEGER, "
-  + "visitor_key TEXT, review_finding_count INTEGER, is_clean_review INTEGER, is_pull_request_review INTEGER)";
+  + "visitor_key TEXT, review_finding_count INTEGER, is_clean_review INTEGER, is_pull_request_review INTEGER, graph_coverage TEXT, decision_path TEXT)";
 // Added later; each may already exist.
 const SCHEMA_CHANGE_STATEMENT_LIST = [
   "ALTER TABLE session_log ADD COLUMN visitor_key TEXT",
   "ALTER TABLE session_log ADD COLUMN review_finding_count INTEGER",
   "ALTER TABLE session_log ADD COLUMN is_clean_review INTEGER",
   "ALTER TABLE session_log ADD COLUMN is_pull_request_review INTEGER",
+  "ALTER TABLE session_log ADD COLUMN graph_coverage TEXT",
+  "ALTER TABLE session_log ADD COLUMN decision_path TEXT",
 ];
 // A visitor's tracked rows in sessions: a gap of over 30 minutes since their previous row starts the next session.
 const VISITOR_SESSION_VIEW_STATEMENT_STRING = "CREATE VIEW IF NOT EXISTS visitor_session AS "
@@ -176,6 +178,7 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
     asn: cfDict.asn, as_organization: cfDict.asOrganization, colo: cfDict.colo, http_protocol: cfDict.httpProtocol, tls_version: cfDict.tlsVersion,
     is_notrack: sessionDict.isNotrack ? 1 : 0, visitor_key: visitorKeyString, review_finding_count: sessionDict.reviewFindingCountInteger,
     is_clean_review: getIntegerFromBoolean(sessionDict.isCleanReview), is_pull_request_review: getIntegerFromBoolean(sessionDict.isPullRequestReview),
+    graph_coverage: sessionDict.coverageString || null, decision_path: sessionDict.decisionPathString || null,
   };
   await getSchemaReadyPromise(env);
   const columnStringList = Object.keys(rowDict);

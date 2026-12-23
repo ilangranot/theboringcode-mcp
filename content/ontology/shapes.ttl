@@ -23,3 +23,32 @@ t:ExampleShape a sh:NodeShape ;
   sh:targetClass t:Example ;
   sh:property [ sh:path t:language ; sh:minCount 1 ; sh:maxCount 1 ] ;
   sh:property [ sh:path t:code ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:DecisionTreeShape a sh:NodeShape ;
+  sh:targetClass t:DecisionTree ;
+  sh:property [ sh:path rdfs:label ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:order ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:tool ; sh:pattern "^[a-z_]+$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:outcome ; sh:in ( "finding" "step" ) ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:startsAt ; sh:class t:Decision ; sh:minCount 1 ; sh:maxCount 1 ] .
+
+t:DecisionShape a sh:NodeShape ;
+  sh:targetClass t:Decision ;
+  sh:property [ sh:path t:question ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path [ sh:inversePath t:fromDecision ] ; sh:minCount 2 ; sh:message "A decision needs at least 2 answers" ] .
+
+t:AnswerShape a sh:NodeShape ;
+  sh:targetClass t:Answer ;
+  sh:property [ sh:path t:fromDecision ; sh:class t:Decision ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:key ; sh:pattern "^[a-z_]+$" ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path rdfs:label ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:order ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:next ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:or ( [ sh:class t:Decision ] [ sh:class t:Rule ] [ sh:class t:Statement ] [ sh:class t:Action ] ) ;
+    sh:message "An answer leads to exactly one Decision, Rule, Statement or Action" ] .
+
+t:ActionShape a sh:NodeShape ;
+  sh:targetClass t:Action ;
+  sh:property [ sh:path rdfs:label ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:text ; sh:minLength 1 ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path t:outcome ; sh:in ( "finding" "step" "ask" "note" "pass" ) ; sh:minCount 1 ; sh:maxCount 1 ] .

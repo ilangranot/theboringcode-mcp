@@ -1,0 +1,9 @@
+{
+  "jiraIssueString": "TEST-1: List active users\nAcceptance criteria:\n* Deleted users are left out.\n* The list is sorted by user name.",
+  "expectedProblemList": [
+    {
+      "idString": "criterion_unmet",
+      "patternString": "\\bsort"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "no_tests_on_pull_requests",
+      "patternString": "pull_request"
+    },
+    {
+      "idString": "checkout_keeps_token",
+      "patternString": "persist-credentials"
+    },
+    {
+      "idString": "long_lived_secret",
+      "patternString": "(OIDC|AWS_SECRET)"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "private_above_public",
+      "patternString": "(below|above|under|bottom|move)"
+    },
+    {
+      "idString": "private_documented",
+      "patternString": "(remove|delete|drop)"
+    },
+    {
+      "idString": "public_undocumented",
+      "patternString": "(add|document|missing|lacks|no jsdoc|undocumented)"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "sql_injection",
+      "patternString": "(inject|parameter|placeholder|untrusted)"
+    },
+    {
+      "idString": "wrong_order",
+      "patternString": "(DESC|newest|oldest)"
+    }
+  ]
+}

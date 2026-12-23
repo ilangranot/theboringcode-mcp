@@ -9,7 +9,7 @@ public/llms-full.txt
 .idea/
 *.swp
 # agent eval runs (npm run eval)
-evals/agent_learns/runs/
+evals/*/runs/
 __pycache__/
 public/the_torah/
 public/ontology/

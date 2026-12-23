@@ -1,0 +1,9 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "docs_out_of_date",
+      "patternString": "(doc|description|@returns|comment)"
+    }
+  ]
+}

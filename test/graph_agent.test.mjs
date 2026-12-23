@@ -1,0 +1,90 @@
+// Reviews on the decision graph: coverage first, each step checked, the review written from the leaves, and gaps answered as before with a flag (Claude stubbed).
+import { afterEach, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
+import { getReviewOutcomeDict } from "../src/agent/review_outcome.js";
+
+const torahStore = await getValidTorahStore();
+mock.module("../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => torahStore } });
+mock.module("../src/agent/torah_source.js", { namedExports: { getTorahMarkdownString: async () => "# The Torah" } });
+const { getGraphReplyDict } = await import("../src/decisions/graph_agent.js");
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+const REQUEST_DICT = { messageString: "Review my changes.", diffString: "+x", apiKeyString: "sk-ant-test-key", effortString: "low" };
+const getWalk = (treeString, stepString, locationString = "", noteString = "") => ({ treeString, locationString, noteString,
+  stepList: stepString.split(" ").map((pairString) => ({ decisionString: pairString.split("=")[0], answerString: pairString.split("=")[1] })) });
+const CLEAN_WALK_LIST = [getWalk("context_tree", "is_more_context_needed=no"), getWalk("naming_tree", "are_names_added=no"), getWalk("minimal_loc_tree", "is_code_needless=no is_change_unrelated=no"),
+  getWalk("structure_tree", "is_logic_added=no"), getWalk("docs_tree", "is_doc_wrong=no"), getWalk("standards_tree", "is_pipeline_changed=no is_below_best_practice=no"),
+  getWalk("story_tree", "is_story_given=no"), getWalk("completion_tree", "is_step_left=no")];
+const getWalkListWith = (walk) => [...CLEAN_WALK_LIST.filter(({ treeString }) => treeString !== walk.treeString), walk];
+
+test("a covered review is written from the leaves: file:line, the fix, the rule and the path; the request has the trees, not the Torah", async () => {
+  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=yes is_type_missing=yes which_name=list", "a.py:3", "Rename rows to row_list.")) }]);
+  const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+  assert.match(replyDict.replyString, /^1\. a\.py:3 Rename rows to row_list\. \(List: someDataTypeList, https:\/\/theboringcode\.dev\/the_torah\/01_naming\.md\) \[naming_tree: are_names_added=yes > is_type_missing=yes > which_name=list > list_name\]\n/);
+  assert.deepEqual(getReviewOutcomeDict(replyDict.replyString), { reviewFindingCountInteger: 1, isCleanReview: false });
+  assert.equal(replyDict.coverageString, "covered");
+  assert.equal(replyDict.decisionPathString.split("\n").length, 8);
+  assert.ok(!replyDict.decisionPathString.includes("row_list"));
+  assert.equal(requestBodyDictList.length, 1);
+  assert.match(requestBodyDictList[0].system[0].text, /is_type_missing: /);
+  assert.doesNotMatch(requestBodyDictList[0].system[0].text, /# The Torah/);
+  assert.equal(requestBodyDictList[0].output_config.format.type, "json_schema");
+});
+
+test("no findings is a clean review that lists the steps left", async () => {
+  setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("completion_tree", "is_step_left=yes which_step=pull_request", "", "Open the pull request.")) }]);
+  const { replyString } = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+  assert.match(replyString, /^Clean: .*\n1\. Open the pull request\. /);
+  assert.deepEqual(getReviewOutcomeDict(replyString), { reviewFindingCountInteger: 0, isCleanReview: true });
+});
+
+test("a file it needs is asked for, and the review isn't clean", async () => {
+  setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("context_tree", "is_more_context_needed=yes", "", "Send src/invoice.py.")) }]);
+  const { replyString } = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+  assert.match(replyString, /^To be sure, call again with:\n- Send src\/invoice\.py\./);
+  assert.equal(getReviewOutcomeDict(replyString).isCleanReview, false);
+});
+
+test("an uncovered decision is a gap: today's answer with the flag, both calls' tokens counted", async () => {
+  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: ["whether a licence header is needed"], walkList: [] }, "1. a.py:3 Fix it."]);
+  const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+  assert.equal(replyDict.replyString, "1. a.py:3 Fix it.\n\n(not covered by the decision graph yet: answered from the whole Torah)");
+  assert.deepEqual([replyDict.coverageString, replyDict.gapStringList, replyDict.decisionPathString], ["gap", ["whether a licence header is needed"], ""]);
+  assert.equal(replyDict.usage.input_tokens, 20);
+  assert.match(requestBodyDictList[1].system[0].text, /# The Torah/);
+});
+
+test("a walk that leaves the graph, an unwalked tree and a cut-off answer are gaps too", async () => {
+  for (const [answer, gapRegex, stopReasonString] of [
+    [{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=no is_type_missing=yes")) }, /^walk left the graph: naming_tree/],
+    [{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST.slice(1) }, /^walk left the graph: context_tree was not walked/],
+    ["{", /^no complete walk: max_tokens/, "max_tokens"],
+    ["my secret code", /^no complete walk: the answer is not JSON$/],
+  ]) {
+    setClaudeAnswerList([answer, "Clean."], stopReasonString);
+    const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+    assert.equal(replyDict.coverageString, "gap");
+    assert.match(replyDict.gapStringList[0], gapRegex);
+    assert.match(replyDict.replyString, /^Clean\./);
+  }
+});
+
+test("a tool without trees is one gap and one call to Claude", async () => {
+  const requestBodyDictList = setClaudeAnswerList(["Like this."]);
+  const replyDict = await getGraphReplyDict({}, "talk_to_theboringcode", REQUEST_DICT);
+  assert.deepEqual(replyDict.gapStringList, ["talk_to_theboringcode has no decision tree"]);
+  assert.equal(requestBodyDictList.length, 1);
+});
+
+function setClaudeAnswerList(answerList, firstStopReasonString = "end_turn") {
+  const requestBodyDictList = [];
+  globalThis.fetch = async (input, init) => {
+    const answer = answerList[requestBodyDictList.length];
+    requestBodyDictList.push(JSON.parse(init?.body ?? await input.text()));
+    return new Response(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: requestBodyDictList.length === 1 ? firstStopReasonString : "end_turn",
+      content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 10, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
+  };
+  return requestBodyDictList;
+}

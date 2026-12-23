@@ -1,0 +1,21 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "deploy_ungated",
+      "patternString": "needs"
+    },
+    {
+      "idString": "broad_permissions",
+      "patternString": "(write-all|permission)"
+    },
+    {
+      "idString": "unpinned_action",
+      "patternString": "(some-vendor|deploy-action|@main)"
+    },
+    {
+      "idString": "untrusted_input",
+      "patternString": "(head_commit|commit message|untrusted)"
+    }
+  ]
+}

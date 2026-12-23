@@ -5,6 +5,10 @@ import { z } from "zod";
 import { getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString } from "./torah_source.js";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getAgentReplyDict } from "./torah_agent.js";
+import { getDecisionNode, getDecisionTreeList, getNextNode } from "../decisions/decision_walker.js";
+import { addDecisionGapRowList } from "../decisions/decision_gap.js";
+import { getGraphReplyDict } from "../decisions/graph_agent.js";
+import { getTorahStore } from "../sparql/sparql_endpoint.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
@@ -81,6 +85,15 @@ function getTorahMcpServer(env, callerDict) {
     inputSchema: z.object({ query: z.string().describe("A SPARQL SELECT or ASK query") }),
     annotations: { title: "Query the Torah graph", readOnlyHint: true, openWorldHint: false },
   }, getCountedToolHandler(env, callerDict, "query_the_torah", async ({ query }) => getTextResult(await getSparqlResultJsonString(env, query))));
+  mcpServer.registerTool("walk_the_graph", {
+    title: "Walk the decision graph",
+    description: "Walks the decision trees behind theboringcode.dev's reviews, one step per call, and returns JSON. Without arguments: the trees. With `decision`: its question and answers, or the rule a leaf holds. With `decision` and `answer`: the next decision or leaf.",
+    inputSchema: z.object({ decision: z.string().max(100).optional().describe("A decision's id, e.g. \"are_names_added\"; a tree gives its first one"), answer: z.string().max(100).optional().describe("One of the decision's answer keys, e.g. \"yes\"") }),
+    annotations: { title: "Walk the decision graph", readOnlyHint: true, openWorldHint: false },
+  }, getCountedToolHandler(env, callerDict, "walk_the_graph", async ({ decision, answer }) => {
+    const torahStore = await getTorahStore(env);
+    return getTextResult(JSON.stringify(!decision ? getDecisionTreeList(torahStore) : answer === undefined ? getDecisionNode(torahStore, decision) : getNextNode(torahStore, decision, answer), null, 2));
+  }));
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews your code changes against the Torah (naming, docs on public only, public before private) and lists what to fix, with line numbers. "
@@ -123,7 +136,7 @@ function getProjectString(pullRequestUrlString, projectString) {
 
 async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, projectString, issueKeyString, effortString, fallbackString }) {
   const startMillisecondInteger = Date.now();
-  const addDataPoint = (outcomeString, usage) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, startMillisecondInteger, sessionDict: callerDict.sessionDict });
+  const addDataPoint = (outcomeString, usage, coverageString = getNoDecisionCoverageString(env)) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, coverageString, startMillisecondInteger, sessionDict: callerDict.sessionDict });
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
   if (!isAllowed || !callerDict.apiKeyString) {
     addDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
@@ -134,8 +147,11 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
     ? await getJiraIssueString(env, callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getAgentReplyDict(env, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString }).catch(() => null);
-    addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage);
+    const requestDict = { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString };
+    const replyDict = await (isGraphWalkOn(env) ? getGraphReplyDict(env, toolString, requestDict) : getAgentReplyDict(env, requestDict)).catch(() => null);
+    addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage, replyDict?.coverageString);
+    if (callerDict.sessionDict) callerDict.sessionDict.decisionPathString = replyDict?.decisionPathString;
+    await addDecisionGapRowList(env, { toolString, gapStringList: replyDict?.gapStringList ?? [], userIdInteger: callerDict.memoryUserIdInteger, isNotrack: callerDict.sessionDict?.isNotrack }).catch(() => {});
     if (!replyDict?.replyString) return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
     const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
     return rememberAndGetAnswerString(isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString);
@@ -153,9 +169,17 @@ function getCountedToolHandler(env, callerDict, toolString, toolHandler) {
   return async (argumentDict, ctx) => {
     const startMillisecondInteger = Date.now();
     const result = await toolHandler(argumentDict, ctx);
-    addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString: "tool", startMillisecondInteger, sessionDict: callerDict.sessionDict });
+    addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString: "tool", coverageString: getNoDecisionCoverageString(env), startMillisecondInteger, sessionDict: callerDict.sessionDict });
     return result;
   };
+}
+
+function isGraphWalkOn(env) {
+  return env.GRAPH_WALK === "on";
+}
+
+function getNoDecisionCoverageString(env) {
+  return isGraphWalkOn(env) ? "no_decision" : "";
 }
 
 function sendProgress(ctx) {

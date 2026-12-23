@@ -12,6 +12,7 @@ let agentMessageString;
 let agentMemoryString;
 let agentJiraIssueString;
 let jiraLookupList = [];
+mock.module("../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => null } });
 mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
 mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async (env, { messageString, diffString, fileDictList, memoryString, jiraIssueString }) => {
   agentCallDict = { diffString, fileDictList };

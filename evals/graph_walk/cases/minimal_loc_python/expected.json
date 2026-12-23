@@ -1,0 +1,17 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "dead_code",
+      "patternString": "unused_name_list"
+    },
+    {
+      "idString": "longer_than_needed",
+      "patternString": "(comprehension|one line|single line|\\[user for user|nested)"
+    },
+    {
+      "idString": "unrelated_change",
+      "patternString": "(Count all|Counts the|unrelated|get_user_count)"
+    }
+  ]
+}

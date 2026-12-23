@@ -44,6 +44,35 @@ test("SHACL rejects a badly named principle file", async () => {
   await assert.rejects(validateTorahStore(testStore), /test_principle .*#fileName/);
 });
 
+const TEST_TREE_TURTLE_STRING = `${TEST_PRINCIPLE_TURTLE_STRING}
+t:test_tree a t:DecisionTree ; rdfs:label "Tree" ; t:order 0 ; t:tool "test_tool" ; t:outcome "finding" ; t:startsAt t:is_first .
+t:is_first a t:Decision ; t:question "First?" .
+t:is_first__yes a t:Answer ; t:fromDecision t:is_first ; t:order 1 ; t:key "yes" ; rdfs:label "Yes" ; t:next t:is_second .
+t:is_first__no a t:Answer ; t:fromDecision t:is_first ; t:order 2 ; t:key "no" ; rdfs:label "No" ; t:next t:test_pass .
+t:is_second a t:Decision ; t:question "Second?" .
+t:is_second__yes a t:Answer ; t:fromDecision t:is_second ; t:order 1 ; t:key "yes" ; rdfs:label "Yes" ; t:next t:test_rule_1 .
+t:is_second__no a t:Answer ; t:fromDecision t:is_second ; t:order 2 ; t:key "no" ; rdfs:label "No" ; t:next t:test_pass .
+t:test_pass a t:Action ; rdfs:label "Pass" ; t:outcome "pass" ; t:text "Nothing." .
+`;
+
+test("a well-formed decision tree conforms", async () => {
+  await validateTorahStore(getTestStoreFromTurtle(TEST_TREE_TURTLE_STRING));
+});
+
+test("a broken decision tree is rejected: a cycle, an unreachable decision, a dead end, a single answer, a doubled key", async () => {
+  const brokenTreeDictList = [
+    { fromString: 't:is_second ; t:order 2 ; t:key "no" ; rdfs:label "No" ; t:next t:test_pass', toString: 't:is_second ; t:order 2 ; t:key "no" ; rdfs:label "No" ; t:next t:is_first', errorRegex: /is_first is on a cycle/ },
+    { fromString: "t:next t:is_second", toString: "t:next t:test_pass", errorRegex: /is_second is not reachable from any tree/ },
+    { fromString: "t:next t:is_second", toString: "t:next t:nowhere", errorRegex: /is_first__yes .*exactly one Decision, Rule, Statement or Action/ },
+    { fromString: "t:is_second__no a t:Answer ; t:fromDecision t:is_second", toString: "t:is_second__no a t:Answer ; t:fromDecision t:is_first", errorRegex: /is_second .*at least 2 answers/ },
+    { fromString: 't:is_first ; t:order 2 ; t:key "no"', toString: 't:is_first ; t:order 2 ; t:key "yes"', errorRegex: /is_first has two answers with the same key/ },
+  ];
+  for (const { fromString, toString, errorRegex } of brokenTreeDictList) {
+    assert.ok(TEST_TREE_TURTLE_STRING.includes(fromString), fromString);
+    await assert.rejects(validateTorahStore(getTestStoreFromTurtle(TEST_TREE_TURTLE_STRING.replace(fromString, toString))), errorRegex);
+  }
+});
+
 function getTestStoreFromTurtle(turtleString) {
   const testStore = new oxigraph.Store();
   testStore.load(turtleString, { format: "text/turtle" });

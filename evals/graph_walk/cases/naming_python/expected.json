@@ -1,0 +1,21 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "method_name",
+      "patternString": "\\blate\\b"
+    },
+    {
+      "idString": "list_param_name",
+      "patternString": "\\bdata\\b"
+    },
+    {
+      "idString": "list_name",
+      "patternString": "\\bx\\b"
+    },
+    {
+      "idString": "boolean_name",
+      "patternString": "\\bpaid\\b"
+    }
+  ]
+}

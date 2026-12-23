@@ -1,0 +1,208 @@
+@prefix t: <https://theboringcode.dev/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# The decisions behind review_code_changes. A review walks every tree, and a tree once more for each extra problem.
+# Findings end in the rules of torah.ttl. Why it is built this way: docs/decision_graph.md
+
+t:context_tree a t:DecisionTree ;
+  rdfs:label "Enough to judge?" ;
+  t:order 0 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_more_context_needed .
+
+t:naming_tree a t:DecisionTree ;
+  rdfs:label "Naming" ;
+  t:order 1 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:are_names_added .
+
+t:minimal_loc_tree a t:DecisionTree ;
+  rdfs:label "Minimal LOC" ;
+  t:order 2 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_code_needless .
+
+t:structure_tree a t:DecisionTree ;
+  rdfs:label "Structure" ;
+  t:order 3 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_logic_added .
+
+t:docs_tree a t:DecisionTree ;
+  rdfs:label "Docs" ;
+  t:order 4 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_doc_wrong .
+
+t:standards_tree a t:DecisionTree ;
+  rdfs:label "Standards" ;
+  t:order 5 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_pipeline_changed .
+
+t:story_tree a t:DecisionTree ;
+  rdfs:label "The story" ;
+  t:order 6 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_story_given .
+
+t:completion_tree a t:DecisionTree ;
+  rdfs:label "Steps left before Done" ;
+  t:order 7 ;
+  t:tool "review_code_changes" ;
+  t:outcome "step" ;
+  t:startsAt t:is_step_left .
+
+t:is_more_context_needed a t:Decision ;
+  t:question "Do you need another file (a caller, a definition, a config) to be sure about a problem?" .
+
+t:is_more_context_needed__yes a t:Answer ; t:fromDecision t:is_more_context_needed ; t:order 1 ; t:key "yes" ; rdfs:label "A file you were not sent decides it" ; t:next t:ask_for_files .
+t:is_more_context_needed__no a t:Answer ; t:fromDecision t:is_more_context_needed ; t:order 2 ; t:key "no" ; rdfs:label "What was sent is enough" ; t:next t:nothing_to_fix .
+
+t:are_names_added a t:Decision ;
+  t:question "Does the change add or rename a variable, param, method, class or test file?" .
+
+t:are_names_added__yes a t:Answer ; t:fromDecision t:are_names_added ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:is_type_missing .
+t:are_names_added__no a t:Answer ; t:fromDecision t:are_names_added ; t:order 2 ; t:key "no" ; rdfs:label "No new names" ; t:next t:nothing_to_fix .
+
+t:is_type_missing a t:Decision ;
+  t:question "Is there a new name that should carry its data type, or its get/set form, and does not?" .
+
+t:is_type_missing__yes a t:Answer ; t:fromDecision t:is_type_missing ; t:order 1 ; t:key "yes" ; rdfs:label "That name breaks the convention" ; t:next t:which_name .
+t:is_type_missing__no a t:Answer ; t:fromDecision t:is_type_missing ; t:order 2 ; t:key "no" ; rdfs:label "Every new name carries it" ; t:next t:is_name_senseless .
+
+t:which_name a t:Decision ;
+  t:question "What does that name belong to?" .
+
+t:which_name__list a t:Answer ; t:fromDecision t:which_name ; t:order 1 ; t:key "list" ; rdfs:label "A list or array" ; t:next t:list_name .
+t:which_name__string a t:Answer ; t:fromDecision t:which_name ; t:order 2 ; t:key "string" ; rdfs:label "A string" ; t:next t:string_name .
+t:which_name__boolean a t:Answer ; t:fromDecision t:which_name ; t:order 3 ; t:key "boolean" ; rdfs:label "A boolean" ; t:next t:boolean_name .
+t:which_name__primitive a t:Answer ; t:fromDecision t:which_name ; t:order 4 ; t:key "primitive" ; rdfs:label "Another primitive, such as a number" ; t:next t:primitive_name .
+t:which_name__method a t:Answer ; t:fromDecision t:which_name ; t:order 5 ; t:key "method" ; rdfs:label "A method or function" ; t:next t:method_name .
+t:which_name__param a t:Answer ; t:fromDecision t:which_name ; t:order 6 ; t:key "param" ; rdfs:label "A param or constructor" ; t:next t:param_and_constructor_name .
+t:which_name__test a t:Answer ; t:fromDecision t:which_name ; t:order 7 ; t:key "test" ; rdfs:label "A test file or test data" ; t:next t:test_file_name .
+t:which_name__other a t:Answer ; t:fromDecision t:which_name ; t:order 8 ; t:key "other" ; rdfs:label "Any other type, such as a map or an object" ; t:next t:name_tells_what_and_type .
+
+t:is_name_senseless a t:Decision ;
+  t:question "Is there a new name that carries its type but does not tell what it holds, or misleads?" .
+
+t:is_name_senseless__yes a t:Answer ; t:fromDecision t:is_name_senseless ; t:order 1 ; t:key "yes" ; rdfs:label "That name lacks sense" ; t:next t:long_names_are_fine .
+t:is_name_senseless__no a t:Answer ; t:fromDecision t:is_name_senseless ; t:order 2 ; t:key "no" ; rdfs:label "Every new name makes sense" ; t:next t:nothing_to_fix .
+
+t:is_code_needless a t:Decision ;
+  t:question "Does the change add code it does not need: unused, duplicated, or longer than the job?" .
+
+t:is_code_needless__yes a t:Answer ; t:fromDecision t:is_code_needless ; t:order 1 ; t:key "yes" ; rdfs:label "Lines that can go" ; t:next t:minimum_lines .
+t:is_code_needless__no a t:Answer ; t:fromDecision t:is_code_needless ; t:order 2 ; t:key "no" ; rdfs:label "No needless code" ; t:next t:is_change_unrelated .
+
+t:is_change_unrelated a t:Decision ;
+  t:question "Does the change touch lines that its purpose does not need?" .
+
+t:is_change_unrelated__yes a t:Answer ; t:fromDecision t:is_change_unrelated ; t:order 1 ; t:key "yes" ; rdfs:label "Unrelated lines" ; t:next t:minimal_changes .
+t:is_change_unrelated__no a t:Answer ; t:fromDecision t:is_change_unrelated ; t:order 2 ; t:key "no" ; rdfs:label "Only what it needs" ; t:next t:nothing_to_fix .
+
+t:is_logic_added a t:Decision ;
+  t:question "Does the change add or move methods, classes or files?" .
+
+t:is_logic_added__yes a t:Answer ; t:fromDecision t:is_logic_added ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:which_structure_problem .
+t:is_logic_added__no a t:Answer ; t:fromDecision t:is_logic_added ; t:order 2 ; t:key "no" ; rdfs:label "Structure is as it was" ; t:next t:nothing_to_fix .
+
+t:which_structure_problem a t:Decision ;
+  t:question "Which structure problem is there?" .
+
+t:which_structure_problem__public_below_private a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 1 ; t:key "public_below_private" ; rdfs:label "A public method sits below a private one" ; t:next t:public_on_top .
+t:which_structure_problem__private_above_public a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 2 ; t:key "private_above_public" ; rdfs:label "A private method sits among the public ones" ; t:next t:private_at_bottom .
+t:which_structure_problem__unwrapped a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 3 ; t:key "unwrapped" ; rdfs:label "Logic is not in a well-named method or class, or a concern has no directory of its own" ; t:next t:wrap_logic_and_mkdir .
+t:which_structure_problem__tangled a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 4 ; t:key "tangled" ; rdfs:label "The flow is tangled or hard to maintain" ; t:next t:no_spaghetti .
+t:which_structure_problem__none a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 5 ; t:key "none" ; rdfs:label "None of these" ; t:next t:nothing_to_fix .
+
+t:is_doc_wrong a t:Decision ;
+  t:question "Is documentation missing, out of date with the code, or there where it should not be?" .
+
+t:is_doc_wrong__yes a t:Answer ; t:fromDecision t:is_doc_wrong ; t:order 1 ; t:key "yes" ; rdfs:label "There is a problem" ; t:next t:which_doc_problem .
+t:is_doc_wrong__no a t:Answer ; t:fromDecision t:is_doc_wrong ; t:order 2 ; t:key "no" ; rdfs:label "Docs are as they should be" ; t:next t:nothing_to_fix .
+
+t:which_doc_problem a t:Decision ;
+  t:question "Which documentation problem is it?" .
+
+t:which_doc_problem__public_undocumented a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 1 ; t:key "public_undocumented" ; rdfs:label "A public method lacks its description, params, return or throws" ; t:next t:public_method_docs_only .
+t:which_doc_problem__outdated a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 2 ; t:key "outdated" ; rdfs:label "A public method's docs no longer match what it does" ; t:next t:public_method_docs_only .
+t:which_doc_problem__private_documented a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 3 ; t:key "private_documented" ; rdfs:label "A private method has docs" ; t:next t:no_private_docs .
+t:which_doc_problem__no_tldr a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 4 ; t:key "no_tldr" ; rdfs:label "Text for humans does not start with the point" ; t:next t:tldr_first .
+
+t:is_pipeline_changed a t:Decision ;
+  t:question "Does the change touch a CI/CD pipeline?" .
+
+t:is_pipeline_changed__yes a t:Answer ; t:fromDecision t:is_pipeline_changed ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:which_pipeline_problem .
+t:is_pipeline_changed__no a t:Answer ; t:fromDecision t:is_pipeline_changed ; t:order 2 ; t:key "no" ; rdfs:label "No pipeline" ; t:next t:is_below_best_practice .
+
+t:which_pipeline_problem a t:Decision ;
+  t:question "Which pipeline problem is there?" .
+
+t:which_pipeline_problem__deploy_ungated a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 1 ; t:key "deploy_ungated" ; rdfs:label "Tests do not run on every PR and push, or deploy can run without them, off main or twice at once" ; t:next t:pipeline_tests_gate_deploy .
+t:which_pipeline_problem__broad_permissions a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 2 ; t:key "broad_permissions" ; rdfs:label "The token can do more than it needs, or checkout keeps it" ; t:next t:pipeline_least_privilege .
+t:which_pipeline_problem__unpinned_action a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 3 ; t:key "unpinned_action" ; rdfs:label "An action is not locked or pinned" ; t:next t:pipeline_pinned_actions .
+t:which_pipeline_problem__secret_handling a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 4 ; t:key "secret_handling" ; rdfs:label "A secret is long-lived, too broad or exposed" ; t:next t:pipeline_secrets .
+t:which_pipeline_problem__untrusted_input a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 5 ; t:key "untrusted_input" ; rdfs:label "Untrusted event text reaches a command, or workflow changes need no owner review" ; t:next t:pipeline_untrusted_input .
+t:which_pipeline_problem__none a t:Answer ; t:fromDecision t:which_pipeline_problem ; t:order 6 ; t:key "none" ; rdfs:label "None of these" ; t:next t:is_below_best_practice .
+
+t:is_below_best_practice a t:Decision ;
+  t:question "Does the change work against an industry standard or best practice: a bug, a security hole, a deprecated way?" .
+
+t:is_below_best_practice__yes a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:best_practice .
+t:is_below_best_practice__no a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 2 ; t:key "no" ; rdfs:label "It follows good practice" ; t:next t:nothing_to_fix .
+
+t:is_story_given a t:Decision ;
+  t:question "Is there a <jira_issue> block?" .
+
+t:is_story_given__yes a t:Answer ; t:fromDecision t:is_story_given ; t:order 1 ; t:key "yes" ; rdfs:label "A story was read" ; t:next t:is_criterion_unmet .
+t:is_story_given__unreadable a t:Answer ; t:fromDecision t:is_story_given ; t:order 2 ; t:key "unreadable" ; rdfs:label "The block says the story could not be read" ; t:next t:say_story_unreadable .
+t:is_story_given__no a t:Answer ; t:fromDecision t:is_story_given ; t:order 3 ; t:key "no" ; rdfs:label "No story" ; t:next t:nothing_to_fix .
+
+t:is_criterion_unmet a t:Decision ;
+  t:question "Does the change leave one of the story's acceptance criteria unmet?" .
+
+t:is_criterion_unmet__yes a t:Answer ; t:fromDecision t:is_criterion_unmet ; t:order 1 ; t:key "yes" ; rdfs:label "A criterion is unmet" ; t:next t:meet_criterion .
+t:is_criterion_unmet__no a t:Answer ; t:fromDecision t:is_criterion_unmet ; t:order 2 ; t:key "no" ; rdfs:label "All met" ; t:next t:nothing_to_fix .
+
+t:is_step_left a t:Decision ;
+  t:question "Judging from <memory> and <message>, is there a step left before this change is Done?" .
+
+t:is_step_left__yes a t:Answer ; t:fromDecision t:is_step_left ; t:order 1 ; t:key "yes" ; rdfs:label "A step is left" ; t:next t:which_step .
+t:is_step_left__no a t:Answer ; t:fromDecision t:is_step_left ; t:order 2 ; t:key "no" ; rdfs:label "Nothing is left" ; t:next t:nothing_to_fix .
+
+t:which_step a t:Decision ;
+  t:question "Which step is left?" .
+
+t:which_step__tests a t:Answer ; t:fromDecision t:which_step ; t:order 1 ; t:key "tests" ; rdfs:label "Run the tests and see it working" ; t:next t:done_means_verified .
+t:which_step__pull_request a t:Answer ; t:fromDecision t:which_step ; t:order 2 ; t:key "pull_request" ; rdfs:label "Open the pull request" ; t:next t:story_to_completion .
+t:which_step__ticket a t:Answer ; t:fromDecision t:which_step ; t:order 3 ; t:key "ticket" ; rdfs:label "Move the ticket and comment on it" ; t:next t:story_stays_true .
+t:which_step__approval a t:Answer ; t:fromDecision t:which_step ; t:order 4 ; t:key "approval" ; rdfs:label "Get the user's yes for a step that can't be undone" ; t:next t:yes_for_irreversible .
+t:which_step__one_ask a t:Answer ; t:fromDecision t:which_step ; t:order 5 ; t:key "one_ask" ; rdfs:label "Report in one line with one exact ask" ; t:next t:work_around_blockers .
+
+t:nothing_to_fix a t:Action ;
+  rdfs:label "Nothing to fix" ;
+  t:outcome "pass" ;
+  t:text "Nothing to do for this concern." .
+
+t:ask_for_files a t:Action ;
+  rdfs:label "Send more files" ;
+  t:outcome "ask" ;
+  t:text "Name the files and ask the agent to call again with them." .
+
+t:say_story_unreadable a t:Action ;
+  rdfs:label "Story could not be read" ;
+  t:outcome "note" ;
+  t:text "Tell the agent the story could not be read, in one line." .
+
+t:meet_criterion a t:Action ;
+  rdfs:label "Meet the criterion" ;
+  t:outcome "finding" ;
+  t:text "Name the acceptance criterion the change leaves unmet." .

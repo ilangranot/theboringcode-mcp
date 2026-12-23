@@ -2,7 +2,7 @@
 import { initSync, Store } from "oxigraph/web.js";
 import oxigraphWasmModule from "oxigraph/web_bg.wasm";
 
-const ONTOLOGY_PATH_LIST = ["/ontology/ontology.ttl", "/ontology/torah.ttl"];
+const ONTOLOGY_PATH_LIST = ["/ontology/ontology.ttl", "/ontology/torah.ttl", "/ontology/decisions.ttl"];
 const SELECT_RESULTS_TYPE_STRING = "application/sparql-results+json";
 const GRAPH_RESULTS_TYPE_STRING = "text/turtle";
 const CORS_HEADER_DICT = {
@@ -35,7 +35,7 @@ export async function getSparqlResponse(request, env) {
 }
 
 /**
- * Gets the Torah graph (ontology.ttl + torah.ttl), loaded once per isolate.
+ * Gets the Torah graph (ontology.ttl, torah.ttl and decisions.ttl), loaded once per isolate.
  *
  * @param {object} env Worker env with the ASSETS binding
  * @returns {Promise<Store>} the Oxigraph store
