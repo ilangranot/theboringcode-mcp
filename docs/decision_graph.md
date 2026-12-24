@@ -49,9 +49,13 @@ The data is in [decisions.ttl](../content/ontology/decisions.ttl). `npm run buil
 - **Cycles and unreachable decisions are SPARQL checks** next to SHACL: SHACL Core can't express them, and our validator has no SHACL-SPARQL.
 - **Code owns the graph, the model judges each branch.** [Arbor](https://arxiv.org/abs/2602.14643) and [finite state graph control](https://arxiv.org/abs/2410.18528) split the work the same way.
 
+## See what it decided
+
+[/decisions](https://theboringcode.dev/decisions), signed in, is the dashboard: calls per day, the rules that came up most, the topics with no rule, and the path of each call drawn on the graph. You see your own calls; the account in `OWNER_USER_ID` can switch to everyone's. It never holds messages, code or answers. The look is [Tabler](https://github.com/tabler/tabler)'s CSS (MIT), copied from npm by the build and loaded on this page only; the charts are plain HTML and CSS, no chart library.
+
 ## From a gap to a new branch
 
-1. Read the gaps. The "Decision graph" row in Grafana shows how often and in which tool; D1 says what kind of decision was missing, in Claude's general words (it is told never to quote the caller; only the length, 200 characters, is enforced):
+1. Read the gaps on [/decisions](https://theboringcode.dev/decisions). The "Decision graph" row in Grafana shows how often and in which tool; D1 says what kind of decision was missing, in Claude's general words (it is told never to quote the caller; only the length, 200 characters, is enforced):
    `SELECT tool, decision, COUNT(*) FROM decision_gap WHERE is_notrack = 0 GROUP BY 1, 2 ORDER BY 3 DESC`
 2. A gap that comes back gets a story: which tree, which question, which answers, which leaves.
 3. Add it to `decisions.ttl`, build, and run `npm run eval:graph` before it ships.

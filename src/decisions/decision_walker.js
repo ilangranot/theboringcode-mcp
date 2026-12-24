@@ -39,6 +39,26 @@ export function getDecisionNode(torahStore, nodeIdString) {
 }
 
 /**
+ * Gets every decision and leaf that some trees can reach.
+ *
+ * @param {object} torahStore the Oxigraph store with the Torah graph
+ * @param {Array<{startIdString: string}>} treeDictList the trees, from getDecisionTreeList
+ * @returns {{decisionDictList: object[], leafDictList: object[]}} the nodes, as getDecisionNode returns them
+ */
+export function getReachableNodeDict(torahStore, treeDictList) {
+  const nodeDictByIdMap = new Map();
+  const addNode = (nodeIdString) => {
+    if (nodeDictByIdMap.has(nodeIdString)) return;
+    const nodeDict = getDecisionNode(torahStore, nodeIdString);
+    nodeDictByIdMap.set(nodeIdString, nodeDict);
+    nodeDict.answerDictList?.forEach(({ nextIdString }) => addNode(nextIdString));
+  };
+  treeDictList.forEach(({ startIdString }) => addNode(startIdString));
+  const nodeDictList = [...nodeDictByIdMap.values()];
+  return { decisionDictList: nodeDictList.filter(({ questionString }) => questionString), leafDictList: nodeDictList.filter(({ questionString }) => !questionString) };
+}
+
+/**
  * Takes one step: from a decision, by an answer, to the next decision or leaf.
  *
  * @param {object} torahStore the Oxigraph store with the Torah graph

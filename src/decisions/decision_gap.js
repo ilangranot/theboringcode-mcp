@@ -24,16 +24,17 @@ export async function addDecisionGapRowList(env, { toolString, gapStringList, us
 }
 
 /**
- * Gets the decisions a user's own calls were missing, most frequent first.
+ * Gets the decisions the graph was missing, most frequent first.
  *
  * @param {object} env Worker env with DB
- * @param {number} userIdInteger the signed-in user's id
- * @returns {Promise<Array<{toolString: string, decisionString: string, callInteger: number, lastAtString: string}>>} at most 20
+ * @param {{userIdInteger: number|null, startString: string, isNotrackIncluded: boolean}} filterDict whose calls (null for everyone's), since when (ISO time), and whether our own test calls count
+ * @returns {Promise<Array<{toolString: string, decisionString: string, callInteger: number, lastAtString: string}>>} at most 50
  */
-export async function getDecisionGapRowListByUserId(env, userIdInteger) {
+export async function getDecisionGapRowList(env, { userIdInteger, startString, isNotrackIncluded }) {
   await getSchemaReadyPromise(env);
-  const { results: gapRowList } = await env.DB.prepare("SELECT tool AS toolString, decision AS decisionString, COUNT(*) AS callInteger, MAX(created_at) AS lastAtString "
-    + "FROM decision_gap WHERE user_id = ? GROUP BY tool, decision ORDER BY callInteger DESC, lastAtString DESC LIMIT 20").bind(userIdInteger).all();
+  const { results: gapRowList } = await env.DB.prepare("SELECT tool AS toolString, decision AS decisionString, COUNT(*) AS callInteger, MAX(created_at) AS lastAtString FROM decision_gap "
+    + "WHERE created_at >= ? AND (? IS NULL OR user_id = ?) AND (? = 1 OR is_notrack = 0) GROUP BY tool, decision ORDER BY callInteger DESC, lastAtString DESC LIMIT 50")
+    .bind(startString, userIdInteger, userIdInteger, isNotrackIncluded ? 1 : 0).all();
   return gapRowList;
 }
 

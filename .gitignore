@@ -13,3 +13,4 @@ evals/*/runs/
 __pycache__/
 public/the_torah/
 public/ontology/
+public/vendor/

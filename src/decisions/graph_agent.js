@@ -5,7 +5,7 @@ import { getClaudeAnswerDict, getRequestContentDict } from "../agent/agent_reque
 import { getAgentReplyDict } from "../agent/torah_agent.js";
 import { getTorahStore } from "../sparql/sparql_endpoint.js";
 import { addDecisionGapRowList } from "./decision_gap.js";
-import { getDecisionNode, getDecisionTreeList, getWalkDict } from "./decision_walker.js";
+import { getDecisionTreeList, getReachableNodeDict, getWalkDict } from "./decision_walker.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 const GAP_NOTE_STRING = "(not covered by the decision graph yet: answered from the whole Torah)";
@@ -135,19 +135,6 @@ function getAnswerSchemaDict(treeDictList, { decisionDictList }, isQuestion) {
     }) },
     ...(isQuestion && { answerString: { type: "string" } }),
   });
-}
-
-function getReachableNodeDict(torahStore, treeDictList) {
-  const nodeDictByIdMap = new Map();
-  const addNode = (nodeIdString) => {
-    if (nodeDictByIdMap.has(nodeIdString)) return;
-    const nodeDict = getDecisionNode(torahStore, nodeIdString);
-    nodeDictByIdMap.set(nodeIdString, nodeDict);
-    nodeDict.answerDictList?.forEach(({ nextIdString }) => addNode(nextIdString));
-  };
-  treeDictList.forEach(({ startIdString }) => addNode(startIdString));
-  const nodeDictList = [...nodeDictByIdMap.values()];
-  return { decisionDictList: nodeDictList.filter(({ questionString }) => questionString), leafDictList: nodeDictList.filter(({ questionString }) => !questionString) };
 }
 
 function getCheckedWalkDictList(torahStore, treeDictList, walkList) {
