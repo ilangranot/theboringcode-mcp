@@ -84,7 +84,8 @@ function getTestHarnessDict() {
       },
     }),
     run: async () => {},
-  }) } };
+    first: async () => null,
+  }), batch: async () => [] } };
   const ctx = { waitUntil: (promise) => waitPromiseList.push(promise) };
   return { env, ctx, insertList, dataPointList, waitPromiseList };
 }
