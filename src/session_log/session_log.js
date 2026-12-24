@@ -1,12 +1,13 @@
 // Logs every session with theboringcode.dev in D1 (table session_log), one row per request: when, what kind, who, from where, with which client,
-// what it called, tokens, time and outcome (IP, user agent and location included). Never what was sent or answered: no request or response bodies,
-// query strings or cookie values are stored.
+// what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent, or answers: no request or response bodies,
+// query strings or cookie values are stored. The message a review, a question or a chat came with is kept apart, for 30 days (src/session_log/received_prompt.js).
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
 // Each row has a visitor_key (src/session_log/visitor_key.js) and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
 import { getTokenHashString } from "../account/account_crypto.js";
 import { isNotrackRequest } from "../tracking/notrack.js";
 import { addRequestDataPoint } from "../stats/request_stats.js";
+import { addReceivedPromptRow } from "./received_prompt.js";
 import { getVisitorKeyString } from "./visitor_key.js";
 
 const SESSION_TYPE_BY_PATH_DICT = { "/mcp": "mcp", "/mcp/account": "mcp_account", "/review": "review", "/sparql": "sparql", "/authorize": "oauth_authorize", "/oauth/token": "oauth_token", "/oauth/register": "oauth_register" };
@@ -49,7 +50,7 @@ let schemaPromise;
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with DB and STATS_ANALYTICS
  * @param {ExecutionContext} ctx the request's context: waitUntil for the write; props (signed-in MCP user) and auth (OAuth client) as the OAuth provider sets them;
- *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome and Anthropic usage;
+ *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage and the prompt to keep;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
  * @param {() => Promise<Response>} getResponse answers the request
  * @returns {Promise<Response>} the same response, its body passed through
@@ -182,8 +183,9 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
   };
   await getSchemaReadyPromise(env);
   const columnStringList = Object.keys(rowDict);
-  await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
+  const insertResult = await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
     .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
+  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString });
 }
 
 function getIntegerFromBoolean(booleanOrUndefined) {

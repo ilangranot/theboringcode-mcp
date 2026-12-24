@@ -1,7 +1,7 @@
 // Counts interactions with our agent and its tools in Workers Analytics Engine: one data point each, no personal data, no content.
 // Columns: index1 = caller; blob1 = surface (mcp, review, chat), blob2 = tool, blob3 = caller (anonymous, trial, own_key, no_key),
 // blob4 = outcome (tool, agent, fallback_rate_limited, fallback_no_key, fallback_error), blob5 = notrack for our own calls (else tracked), blob6 = decision graph coverage (covered, gap,
-// no_decision when the agent decided nothing; empty while GRAPH_WALK is off); double1-4 = input, output, cache-read and
+// rules when only the deterministic review decided, no_decision when nothing was decided; empty while GRAPH_WALK is off); double1-4 = input, output, cache-read and
 // cache-write tokens, double5 = milliseconds. Count with SUM(_sample_interval).
 
 /**

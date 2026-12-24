@@ -5,11 +5,12 @@ import { z } from "zod";
 import { getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString } from "./torah_source.js";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getDecisionNode, getDecisionTreeList, getNextNode } from "../decisions/decision_walker.js";
-import { getDecidedReplyDict, isGraphWalkOn } from "../decisions/graph_agent.js";
+import { getDecidedReplyDict, getRuleCoverageDict, isGraphWalkOn } from "../decisions/graph_agent.js";
 import { getTorahStore } from "../sparql/sparql_endpoint.js";
 import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
+import { getReceivedPromptString } from "../session_log/received_prompt.js";
 import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 import { getUserAccessTokenString } from "../account/github_app.js";
@@ -34,7 +35,7 @@ const ISSUE_KEY_SCHEMA = z.string().max(40).regex(ISSUE_KEY_REGEX).optional()
   .describe("The Jira story this change is for, e.g. IC-26; if the signed-in account connected Jira on /account, TBC reads the story and judges the change against its plan and acceptance criteria");
 
 /**
- * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account and project, even with ?notrack; the /account chat reads every project; anonymous calls aren't remembered.
+ * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account and project, even with ?notrack; the /account chat reads every project; anonymous calls aren't remembered. Every call's message, without its diff or files, is kept 30 days for /decisions.
  *
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
@@ -103,7 +104,7 @@ function getTorahMcpServer(env, callerDict) {
     return getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => {
       const reviewFindingList = getReviewFindingList(diffString);
       const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. " + WORK_TO_COMPLETION_STRING;
-      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, project), issueKeyString: issueKey, effortString: "low", fallbackString });
+      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, project), issueKeyString: issueKey, effortString: "low", fallbackString, fallbackFindingList: reviewFindingList });
       const reviewOutcomeDict = answerString.startsWith(fallbackString)
         ? { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0 } : getReviewOutcomeDict(answerString);
       if (callerDict.sessionDict) Object.assign(callerDict.sessionDict, reviewOutcomeDict, { isPullRequestReview: Boolean(pullRequestUrl) });
@@ -132,12 +133,13 @@ function getProjectString(pullRequestUrlString, projectString) {
   return (ownerAndRepoString ?? projectString ?? "").trim().toLowerCase().slice(0, 200);
 }
 
-async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, projectString, issueKeyString, effortString, fallbackString }) {
+async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, projectString, issueKeyString, effortString, fallbackString, fallbackFindingList }) {
   const startMillisecondInteger = Date.now();
-  const addDataPoint = (outcomeString, usage, coverageString = getNoDecisionCoverageString(env)) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, coverageString, startMillisecondInteger, sessionDict: callerDict.sessionDict });
+  if (callerDict.sessionDict) callerDict.sessionDict.promptString = getReceivedPromptString(messageString, diffString);
+  const addDataPoint = (outcomeString, usage, coverageString) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, coverageString, startMillisecondInteger, sessionDict: callerDict.sessionDict });
   const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
   if (!isAllowed || !callerDict.apiKeyString) {
-    addDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
+    addFallbackDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
     return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
   }
   const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(env, callerDict.memoryUserIdInteger, projectString) : "";
@@ -147,12 +149,21 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
   try {
     const replyDict = await getDecidedReplyDict(env, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString },
       { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch(() => null);
-    addDataPoint(replyDict?.replyString ? "agent" : "fallback_error", replyDict?.usage, replyDict?.coverageString);
-    if (!replyDict?.replyString) return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
-    const isTrialOver = callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
+    const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
+    if (!replyDict?.replyString) {
+      addFallbackDataPoint("fallback_error", replyDict?.usage, replyDict?.coverageString);
+      return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
+    }
+    addDataPoint("agent", replyDict.usage, replyDict.coverageString);
     return rememberAndGetAnswerString(isTrialOver ? `${replyDict.replyString}\n\n${TRIAL_OVER_NOTE_STRING}` : replyDict.replyString);
   } finally {
     clearInterval(progressIntervalId);
+  }
+
+  function addFallbackDataPoint(outcomeString, usage, walkCoverageString = getNoDecisionCoverageString(env)) {
+    const { coverageString, decisionPathString } = fallbackFindingList ? getRuleCoverageDict(env, fallbackFindingList) : { coverageString: walkCoverageString, decisionPathString: "" };
+    if (callerDict.sessionDict) callerDict.sessionDict.decisionPathString = decisionPathString;
+    addDataPoint(outcomeString, usage, coverageString);
   }
 
   async function rememberAndGetAnswerString(answerString) {

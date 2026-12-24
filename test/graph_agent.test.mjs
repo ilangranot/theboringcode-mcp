@@ -1,4 +1,4 @@
-// Reviews and questions on the decision graph: coverage first, each step checked, the review written from the leaves, and gaps answered as before with a flag (Claude stubbed).
+// Reviews and questions on the decision graph: coverage first, each step checked, the review written from the leaves, and nothing answered from outside the graph (Claude stubbed).
 import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
@@ -48,27 +48,35 @@ test("a file it needs is asked for, and the review isn't clean", async () => {
   assert.equal(getReviewOutcomeDict(replyString).isCleanReview, false);
 });
 
-test("an uncovered decision is a gap: today's answer with the flag, both calls' tokens counted", async () => {
-  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: ["whether a licence header is needed"], walkList: [] }, "1. a.py:3 Fix it."]);
+test("an uncovered decision is a gap: the review stays on the graph and says what it didn't judge", async () => {
+  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: ["whether a licence header is needed"], walkList: CLEAN_WALK_LIST }]);
   const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
-  assert.equal(replyDict.replyString, "1. a.py:3 Fix it.\n\n(not covered by the decision graph yet: answered from the whole Torah)");
-  assert.deepEqual([replyDict.coverageString, replyDict.gapStringList, replyDict.decisionPathString], ["gap", ["whether a licence header is needed"], ""]);
-  assert.equal(replyDict.usage.input_tokens, 20);
-  assert.match(requestBodyDictList[1].system[0].text, /# The Torah/);
+  assert.match(replyDict.replyString, /^Clean: [\s\S]*\n\(not judged, the decision graph has no decision for it yet: whether a licence header is needed\)\n/);
+  assert.deepEqual([replyDict.coverageString, replyDict.gapStringList], ["gap", ["whether a licence header is needed"]]);
+  assert.equal(replyDict.decisionPathString.split("\n").length, CLEAN_WALK_LIST.length);
+  assert.equal(requestBodyDictList.length, 1);
 });
 
-test("a walk that leaves the graph, an unwalked tree and a cut-off answer are gaps too", async () => {
+test("a refused walk is tried once more, with the reason, and both calls' tokens count", async () => {
+  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST.slice(1) }, { uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST }]);
+  const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
+  assert.equal(replyDict.coverageString, "covered");
+  assert.equal(replyDict.usage.input_tokens, 20);
+  assert.match(requestBodyDictList[1].messages[0].content, /Your last answer to this was refused: context_tree was not walked\./);
+});
+
+test("a walk that leaves the graph twice gives no answer, never one from outside the graph", async () => {
   for (const [answer, gapRegex, stopReasonString] of [
-    [{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=no is_type_missing=yes")) }, /^walk left the graph: naming_tree/],
-    [{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST.slice(1) }, /^walk left the graph: context_tree was not walked/],
-    ["{", /^no complete walk: max_tokens/, "max_tokens"],
-    ["my secret code", /^no complete walk: the answer is not JSON$/],
+    [{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=no is_type_missing=yes")) }, /^no valid walk: naming_tree/],
+    [{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST.slice(1) }, /^no valid walk: context_tree was not walked/],
+    ["{", /^no valid walk: the answer stopped early \(max_tokens\)/, "max_tokens"],
+    ["my secret code", /^no valid walk: the answer is not JSON\.$/],
   ]) {
-    setClaudeAnswerList([answer, "Clean."], stopReasonString);
+    const requestBodyDictList = setClaudeAnswerList([answer, answer], stopReasonString);
     const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
     assert.equal(replyDict.coverageString, "gap");
     assert.match(replyDict.gapStringList[0], gapRegex);
-    assert.match(replyDict.replyString, /^Clean\./);
+    assert.deepEqual([replyDict.replyString, replyDict.decisionPathString, requestBodyDictList.length], ["", "", 2]);
   }
 });
 
@@ -120,12 +128,12 @@ test("with GRAPH_WALK off the whole Torah answers and nothing is logged on the s
   assert.deepEqual(sessionDict, {});
 });
 
-function setClaudeAnswerList(answerList, firstStopReasonString = "end_turn") {
+function setClaudeAnswerList(answerList, stopReasonString = "end_turn") {
   const requestBodyDictList = [];
   globalThis.fetch = async (input, init) => {
     const answer = answerList[requestBodyDictList.length];
     requestBodyDictList.push(JSON.parse(init?.body ?? await input.text()));
-    return new Response(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: requestBodyDictList.length === 1 ? firstStopReasonString : "end_turn",
+    return new Response(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: stopReasonString,
       content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 10, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
   };
   return requestBodyDictList;

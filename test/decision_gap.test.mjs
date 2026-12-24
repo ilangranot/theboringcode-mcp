@@ -13,6 +13,7 @@ const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 const { getAccountApiResponse } = await import("../src/account/account_routes.js");
 const { getSchemaReadyPromise } = await import("../src/session_log/session_log.js");
 const { addDecisionGapRowList, unlinkExpiredDecisionGaps } = await import("../src/decisions/decision_gap.js");
+const { addReceivedPromptRow } = await import("../src/session_log/received_prompt.js");
 
 const SITE_ORIGIN_STRING = "https://theboringcode.dev";
 const { testDatabase, DB } = getSqliteD1Dict();
@@ -23,18 +24,27 @@ const getApiResponse = (pathString, methodString, bodyDict, cookieString = "") =
 
 afterEach(() => mock.restoreAll());
 
-test("with the switch on, a question whose walk fails is flagged and logged as a gap, and a data tool needs no decision", async () => {
+test("with the switch on, a question whose walk fails twice gets no answer and is logged as a gap, and a data tool needs no decision", async () => {
   const sessionDict = {};
   mock.method(globalThis, "fetch", async () => Response.json({ content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn", usage: {} }));
   const mcpClient = await getConnectedClient("on", sessionDict);
   const result = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "my secret question" } });
-  assert.match(result.content[0].text, /^Answered\.\n\n\(not covered by the decision graph yet/);
+  assert.match(result.content[0].text, /^theboringcode\.dev's agent can't talk right now/);
   assert.equal(dataPointList.at(-1).blobs[5], "gap");
-  assert.equal(sessionDict.coverageString, "gap");
+  assert.equal(sessionDict.promptString, "my secret question");
   const { tool, decision, user_id: userIdInteger } = testDatabase.prepare("SELECT * FROM decision_gap").get();
-  assert.deepEqual([tool, decision, userIdInteger], ["talk_to_theboringcode", "no complete walk: the answer is not JSON", null]);
+  assert.deepEqual([tool, decision, userIdInteger], ["talk_to_theboringcode", "no valid walk: the answer is not JSON.", null]);
   await mcpClient.callTool({ name: "list_principles", arguments: {} });
   assert.equal(dataPointList.at(-1).blobs[5], "no_decision");
+  await mcpClient.close();
+});
+
+test("a review the rate limit stops is decided by the rules, with the findings' paths and the diff's size logged, never the code", async () => {
+  const sessionDict = {};
+  const mcpClient = await getConnectedClient("on", sessionDict, { AGENT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
+  await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" } });
+  assert.deepEqual([sessionDict.coverageString, sessionDict.decisionPathString, sessionDict.promptString],
+    ["rules", "naming_tree: are_names_added=yes > is_type_missing=yes > which_name=boolean > boolean_name", "Review my changes.\n[diff: 1 file, +1 −0]"]);
   await mcpClient.close();
 });
 
@@ -77,10 +87,12 @@ test("a user sees only their own calls and gaps, even with a reused id; only the
   insertCall(new Date(Date.now() - 86400000).toISOString(), userIdInteger, 0, "before the sign-up");
   insertCall(new Date().toISOString(), userIdInteger, 1, "mine");
   insertCall(new Date().toISOString(), 999, 0, "someone else's");
+  await addReceivedPromptRow(getEnv("on"), { sessionLogIdInteger: testDatabase.prepare("SELECT id FROM session_log WHERE decision_path = 'mine'").get().id, createdAtString: new Date().toISOString(), userIdInteger, promptString: "my prompt" });
   const getPathList = ({ callRowList }) => callRowList.map(({ decisionPathString }) => decisionPathString);
   const mineDict = await (await getDecisionsResponse("", cookieString)).json();
   assert.deepEqual(mineDict.gapRowList.map(({ decisionString, callInteger }) => [decisionString, callInteger]), [["often", 2], ["rare", 1]]);
   assert.deepEqual([getPathList(mineDict), mineDict.isOwner], [["mine"], false]);
+  assert.equal(mineDict.callRowList[0].promptString, "my prompt");
   assert.ok(mineDict.treeDictList.length && mineDict.nodeDictList.some(({ idString }) => idString === "list_name"));
   assert.equal((await getDecisionsResponse("?scope=everyone", cookieString)).status, 403);
   assert.equal((await getDecisionsResponse("?days=9999", cookieString)).status, 400);
@@ -89,6 +101,7 @@ test("a user sees only their own calls and gaps, even with a reused id; only the
   assert.equal((await getApiResponse("/api/account", "DELETE", null, cookieString)).status, 200);
   assert.equal(testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM decision_gap WHERE user_id = ?").get(userIdInteger).rowCount, 0);
   assert.equal(testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM decision_gap WHERE user_id = 999").get().rowCount, 1);
+  assert.equal(testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM received_prompt").get().rowCount, 0);
 });
 
 test("deleting the memory deletes the gaps, and a gap older than 30 days loses its user but stays for planning", async () => {
@@ -105,9 +118,9 @@ test("deleting the memory deletes the gaps, and a gap older than 30 days loses i
   assert.deepEqual(getUserGapList(), []);
 });
 
-async function getConnectedClient(graphWalkString, sessionDict) {
+async function getConnectedClient(graphWalkString, sessionDict, extraEnvDict = {}) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });
-  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${SITE_ORIGIN_STRING}/mcp`), { fetch: (url, init) => getMcpResponse(new Request(url, init), getEnv(graphWalkString), null, sessionDict) }));
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${SITE_ORIGIN_STRING}/mcp`), { fetch: (url, init) => getMcpResponse(new Request(url, init), { ...getEnv(graphWalkString), ...extraEnvDict }, null, sessionDict) }));
   return mcpClient;
 }
 

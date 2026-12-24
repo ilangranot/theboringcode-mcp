@@ -1,5 +1,5 @@
 // Reviews code changes (a unified diff) against the Torah's checkable rules: naming, docs on public only, public before private.
-// Deterministic and stateless: nothing is stored, no LLM. Covers Python, JavaScript/TypeScript and Java.
+// Deterministic and stateless: nothing is stored, no LLM. Covers Python, JavaScript/TypeScript and Java. Each finding has its path on the decision graph.
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 const RULE_URL_DICT = {
@@ -7,6 +7,12 @@ const RULE_URL_DICT = {
   docs: `${SITE_URL_STRING}/the_torah/04_docs.md`,
   structure: `${SITE_URL_STRING}/the_torah/03_structure.md`,
 };
+// Where each finding is on the decision graph (content/ontology/decisions.ttl). test/torah_review.test.mjs walks every path, so none can leave the graph.
+const getNamingPathString = (answerKeyString, leafIdString) => `naming_tree: are_names_added=yes > is_type_missing=yes > which_name=${answerKeyString} > ${leafIdString}`;
+const NAMING_PATH_BY_TYPE_DICT = { list: getNamingPathString("list", "list_name"), string: getNamingPathString("string", "string_name"), str: getNamingPathString("string", "string_name"),
+  bool: getNamingPathString("boolean", "boolean_name"), dict: getNamingPathString("other", "name_tells_what_and_type") };
+const PUBLIC_BELOW_PRIVATE_PATH_STRING = "structure_tree: is_logic_added=yes > which_structure_problem=public_below_private > public_on_top";
+const PRIVATE_DOCUMENTED_PATH_STRING = "docs_tree: is_doc_wrong=yes > which_doc_problem=private_documented > no_private_docs";
 const LANGUAGE_BY_EXTENSION_DICT = { py: "python", js: "javascript", mjs: "javascript", cjs: "javascript", ts: "javascript", tsx: "javascript", jsx: "javascript", java: "java" };
 const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
   python: [
@@ -26,7 +32,7 @@ const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
  * Reviews a unified diff (e.g. `git diff`, new files included) against the Torah's checkable rules.
  *
  * @param {string} diffString the unified diff
- * @returns {Array<{fileString: string, lineInteger: number, ruleString: string, messageString: string}>} the findings, empty when clean
+ * @returns {Array<{fileString: string, lineInteger: number, ruleString: string, messageString: string, pathString: string}>} the findings with their paths on the decision graph, empty when clean
  */
 export function getReviewFindingList(diffString) {
   return getAddedFileDictList(diffString).flatMap((addedFileDict) => {
@@ -38,14 +44,14 @@ export function getReviewFindingList(diffString) {
 }
 
 /**
- * Renders review findings as text for an agent: one line per finding with the Torah rule to read, or "" when clean.
+ * Renders review findings as text for an agent: one line per finding with the Torah rule to read and its path on the decision graph, or "" when clean.
  *
- * @param {Array<{fileString: string, lineInteger: number, ruleString: string, messageString: string}>} findingList the findings
+ * @param {Array<{fileString: string, lineInteger: number, ruleString: string, messageString: string, pathString: string}>} findingList the findings
  * @returns {string} the report, empty when there are no findings
  */
 export function getReviewReportString(findingList) {
   if (!findingList.length) return "";
-  const lineList = findingList.map((finding) => `- ${finding.fileString}:${finding.lineInteger} ${finding.messageString} (${RULE_URL_DICT[finding.ruleString]})`);
+  const lineList = findingList.map((finding) => `- ${finding.fileString}:${finding.lineInteger} ${finding.messageString} (${RULE_URL_DICT[finding.ruleString]}) [${finding.pathString}]`);
   return `theboringcode.dev review: ${findingList.length} change(s) break the Torah. Fix them, then review again.\n${lineList.join("\n")}\n`;
 }
 
@@ -73,7 +79,7 @@ function getNamingFindingList(addedFileDict, languageString) {
         const nameString = match[pattern.nameGroupInteger || 1];
         const typeString = pattern.getTypeString(match);
         if (typeString && !["self", "cls", "this"].includes(nameString) && !isNameCarryingType(nameString, typeString)) {
-          findingList.push(getFinding(addedFileDict, addedLine, "naming", `\`${nameString}\` holds a ${typeString}: ${getNamingAdviceString(typeString)}`));
+          findingList.push(getFinding(addedFileDict, addedLine, "naming", `\`${nameString}\` holds a ${typeString}: ${getNamingAdviceString(typeString)}`, NAMING_PATH_BY_TYPE_DICT[typeString]));
         }
       }
     }
@@ -89,10 +95,10 @@ function getStructureAndDocsFindingList(addedFileDict, languageString) {
     if (!methodDict) return;
     if (methodDict.isPrivate) privateSeenByIndentDict[methodDict.indentInteger] = true;
     else if (privateSeenByIndentDict[methodDict.indentInteger]) {
-      findingList.push(getFinding(addedFileDict, addedLine, "structure", `public \`${methodDict.nameString}\` comes after a private method: public on top, private at the bottom`));
+      findingList.push(getFinding(addedFileDict, addedLine, "structure", `public \`${methodDict.nameString}\` comes after a private method: public on top, private at the bottom`, PUBLIC_BELOW_PRIVATE_PATH_STRING));
     }
     if (methodDict.isPrivate && isMethodDocumented(addedFileDict.addedLineList, lineIndexInteger, languageString)) {
-      findingList.push(getFinding(addedFileDict, addedLine, "docs", `private \`${methodDict.nameString}\` has docs: document public methods only`));
+      findingList.push(getFinding(addedFileDict, addedLine, "docs", `private \`${methodDict.nameString}\` has docs: document public methods only`, PRIVATE_DOCUMENTED_PATH_STRING));
     }
   });
   return findingList;
@@ -142,6 +148,6 @@ function getNamingAdviceString(typeString) {
     dict: "end the name with `Dict` or `Map`", str: "end the name with `String` (someDescriptiveNamingString)", string: "end the name with `String` (someDescriptiveNamingString)" }[typeString];
 }
 
-function getFinding(addedFileDict, addedLine, ruleString, messageString) {
-  return { fileString: addedFileDict.fileString, lineInteger: addedLine.lineInteger, ruleString, messageString };
+function getFinding(addedFileDict, addedLine, ruleString, messageString, pathString) {
+  return { fileString: addedFileDict.fileString, lineInteger: addedLine.lineInteger, ruleString, messageString, pathString };
 }

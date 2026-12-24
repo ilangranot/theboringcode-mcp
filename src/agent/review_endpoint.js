@@ -1,6 +1,8 @@
-// POST /review: a unified diff in, the Torah review out as plain text (empty when clean). For hooks and CI; nothing is stored.
+// POST /review: a unified diff in, the Torah review out as plain text (empty when clean). For hooks and CI; the code is not stored, only the diff's size and the paths of the findings on the decision graph.
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
+import { getRuleCoverageDict } from "../decisions/graph_agent.js";
+import { getReceivedPromptString } from "../session_log/received_prompt.js";
 
 const MAX_DIFF_BYTE_INTEGER = 1000000;
 const HEADER_DICT = { "Access-Control-Allow-Origin": "*", "Content-Type": "text/plain; charset=utf-8" };
@@ -10,7 +12,7 @@ const HEADER_DICT = { "Access-Control-Allow-Origin": "*", "Content-Type": "text/
  *
  * @param {Request} request a POST with the diff as its body
  * @param {object} env Worker env with the AGENT_ANALYTICS binding
- * @param {object} [sessionDict] the session's log entry: says whether the call is ours, and gets the caller and outcome
+ * @param {object} [sessionDict] the session's log entry: says whether the call is ours, and gets the caller, outcome, path and the diff's size
  * @returns {Promise<Response>} 200 with the findings (empty body when clean), 405 for non-POST, 413 for a diff over 1 MB
  */
 export async function getReviewResponse(request, env, sessionDict) {
@@ -20,7 +22,8 @@ export async function getReviewResponse(request, env, sessionDict) {
   const startMillisecondInteger = Date.now();
   const reviewFindingList = getReviewFindingList(diffString);
   const reportString = getReviewReportString(reviewFindingList);
-  if (sessionDict) Object.assign(sessionDict, { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0, isPullRequestReview: false });
-  addInteractionDataPoint(env, { surfaceString: "review", toolString: "review", callerString: "anonymous", outcomeString: "tool", startMillisecondInteger, sessionDict });
+  const { coverageString, decisionPathString } = getRuleCoverageDict(env, reviewFindingList);
+  if (sessionDict) Object.assign(sessionDict, { decisionPathString, promptString: getReceivedPromptString("", diffString), reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0, isPullRequestReview: false });
+  addInteractionDataPoint(env, { surfaceString: "review", toolString: "review", callerString: "anonymous", outcomeString: "tool", coverageString, startMillisecondInteger, sessionDict });
   return new Response(reportString, { headers: HEADER_DICT });
 }
