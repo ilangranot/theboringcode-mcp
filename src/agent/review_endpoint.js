@@ -23,7 +23,7 @@ export async function getReviewResponse(request, env, sessionDict) {
   const reviewFindingList = getReviewFindingList(diffString);
   const reportString = getReviewReportString(reviewFindingList);
   const { coverageString, decisionPathString } = getRuleCoverageDict(env, reviewFindingList);
-  if (sessionDict) Object.assign(sessionDict, { decisionPathString, promptString: getReceivedPromptString("", diffString), reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0, isPullRequestReview: false });
+  if (sessionDict) Object.assign(sessionDict, { decisionPathString, promptString: getReceivedPromptString("", diffString), answerString: reportString, reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0, isPullRequestReview: false });
   addInteractionDataPoint(env, { surfaceString: "review", toolString: "review", callerString: "anonymous", outcomeString: "tool", coverageString, startMillisecondInteger, sessionDict });
   return new Response(reportString, { headers: HEADER_DICT });
 }

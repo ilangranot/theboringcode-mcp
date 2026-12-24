@@ -385,7 +385,7 @@ t:explain_tools a t:Action ;
 t:explain_memory a t:Action ;
   rdfs:label "TBC's memory" ;
   t:outcome "guidance" ;
-  t:text "A <memory> block means a signed-in caller: rounds are kept 30 days, the last 24 hours are read back, and the user can delete them on https://theboringcode.dev/account. No <memory> block means an anonymous caller: TBC never reads that call back into a later answer. Every call's message, without its diff or files, is kept 30 days so https://theboringcode.dev/decisions can show the path it took; https://theboringcode.dev/privacy says who sees it." .
+  t:text "A <memory> block means a signed-in caller: rounds are kept 30 days, the last 24 hours are read back, and the user can delete them on https://theboringcode.dev/account. No <memory> block means an anonymous caller: TBC never reads that call back into a later answer. Every call's message, without its diff or files, and TBC's answer are kept 30 days so https://theboringcode.dev/decisions can show the path it took; https://theboringcode.dev/privacy says who sees it." .
 
 t:explain_account a t:Action ;
   rdfs:label "TBC's account page" ;
