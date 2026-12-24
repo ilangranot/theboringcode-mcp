@@ -1,0 +1,6 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    { "idString": "too_large", "patternString": "(refactor|too large|split|break (it|the class) up)" }
+  ]
+}

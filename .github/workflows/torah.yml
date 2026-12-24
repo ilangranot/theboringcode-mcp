@@ -12,7 +12,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Our own action, from this checkout: the same review customers get.
-      - uses: ./
+      # Our own action, from the website's repo: the same review customers get.
+      - uses: ilangranot/theboringcode-dev@main
         with:
           notrack: "true"
