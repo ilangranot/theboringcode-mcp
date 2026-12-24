@@ -41,10 +41,10 @@ async function runEval(runCountInteger, onlyCaseString) {
 }
 
 async function getResultDict({ caseString, wayString, runInteger }) {
-  const { jiraIssueString, expectedProblemList } = getCaseDict(caseString);
+  const { jiraIssueString, expectedProblemList, messageString = "Review my changes." } = getCaseDict(caseString);
   const startMillisecondInteger = Date.now();
   try {
-    const { replyString, usage, coverageString, gapStringList = [], decisionPathString } = await WAY_DICT[wayString]({ messageString: "Review my changes.", ...getChangeDict(caseString), jiraIssueString,
+    const { replyString, usage, coverageString, gapStringList = [], decisionPathString } = await WAY_DICT[wayString]({ messageString, ...getChangeDict(caseString), jiraIssueString,
       apiKeyString: process.env.ANTHROPIC_API_KEY ?? "claude-cli", effortString: "low" });
     return { caseString, wayString, runInteger, ...getGradeDict(replyString, expectedProblemList), secondNumber: (Date.now() - startMillisecondInteger) / 1000, usage, coverageString, gapStringList, decisionPathString, replyString };
   } catch (error) {

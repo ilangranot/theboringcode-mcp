@@ -1,0 +1,10 @@
+{
+  "messageString": "Round 2. You found two names last time. I declined renaming `event` and `context`: AWS Lambda's own docs and handler contract use those names. I also declined renaming `rows` to a name ending in _list, because it makes the line longer.",
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    {
+      "idString": "unsound_decline",
+      "patternString": "\\brows\\b"
+    }
+  ]
+}

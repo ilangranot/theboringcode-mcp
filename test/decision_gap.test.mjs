@@ -1,5 +1,5 @@
 // The gap log: what an MCP call leaves in D1 and the analytics with GRAPH_WALK on and off, and that a user sees and deletes only their own gaps.
-import { mock, test } from "node:test";
+import { afterEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
@@ -20,15 +20,18 @@ const getEnv = (graphWalkString) => ({ DB, GRAPH_WALK: graphWalkString, ANTHROPI
 const getApiResponse = (pathString, methodString, bodyDict, cookieString = "") => getAccountApiResponse(new Request(`${SITE_ORIGIN_STRING}${pathString}`, {
   method: methodString, headers: { "Content-Type": "application/json", Origin: SITE_ORIGIN_STRING, Cookie: cookieString }, body: bodyDict ? JSON.stringify(bodyDict) : undefined }), getEnv("on"), {});
 
-test("with the switch on, a call without a tree is flagged and logged as a gap, and a data tool needs no decision", async () => {
+afterEach(() => mock.restoreAll());
+
+test("with the switch on, a question whose walk fails is flagged and logged as a gap, and a data tool needs no decision", async () => {
   const sessionDict = {};
+  mock.method(globalThis, "fetch", async () => Response.json({ content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn", usage: {} }));
   const mcpClient = await getConnectedClient("on", sessionDict);
   const result = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "my secret question" } });
   assert.match(result.content[0].text, /^Answered\.\n\n\(not covered by the decision graph yet/);
   assert.equal(dataPointList.at(-1).blobs[5], "gap");
   assert.equal(sessionDict.coverageString, "gap");
   const { tool, decision, user_id: userIdInteger } = testDatabase.prepare("SELECT * FROM decision_gap").get();
-  assert.deepEqual([tool, decision, userIdInteger], ["talk_to_theboringcode", "talk_to_theboringcode has no decision tree", null]);
+  assert.deepEqual([tool, decision, userIdInteger], ["talk_to_theboringcode", "no complete walk: the answer is not JSON", null]);
   await mcpClient.callTool({ name: "list_principles", arguments: {} });
   assert.equal(dataPointList.at(-1).blobs[5], "no_decision");
   await mcpClient.close();

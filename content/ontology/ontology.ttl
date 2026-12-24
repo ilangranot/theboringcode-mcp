@@ -27,4 +27,4 @@ t:question rdfs:domain t:Decision ; rdfs:range xsd:string .
 t:fromDecision rdfs:domain t:Answer ; rdfs:range t:Decision ; rdfs:comment "The decision this answer belongs to." .
 t:key rdfs:domain t:Answer ; rdfs:range xsd:string ; rdfs:comment "What a walker answers with, unique in its decision, e.g. yes." .
 t:next rdfs:domain t:Answer ; rdfs:comment "Where this answer leads: a Decision, or a leaf (a Rule, a Statement or an Action)." .
-t:outcome rdfs:range xsd:string ; rdfs:comment "What a leaf means for the answer: finding, step, ask, note or pass. On a tree: what its rule leaves mean." .
+t:outcome rdfs:range xsd:string ; rdfs:comment "What a leaf means for the answer: finding, step, guidance (it answers a question), ask, note or pass. On a tree: what its rule leaves mean." .

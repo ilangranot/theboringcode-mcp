@@ -10,16 +10,28 @@ const LIST_NAME_STEP_LIST = [["are_names_added", "yes"], ["is_type_missing", "ye
 
 test("a tool's trees come in walking order; a tool without trees has none", () => {
   assert.deepEqual(getDecisionTreeList(torahStore, "review_code_changes").map(({ idString }) => idString),
-    ["context_tree", "naming_tree", "minimal_loc_tree", "structure_tree", "docs_tree", "standards_tree", "story_tree", "completion_tree"]);
-  assert.deepEqual(getDecisionTreeList(torahStore, "talk_to_theboringcode"), []);
+    ["context_tree", "naming_tree", "minimal_loc_tree", "structure_tree", "docs_tree", "standards_tree", "story_tree", "decline_tree", "completion_tree"]);
+  assert.deepEqual(getDecisionTreeList(torahStore, "no_such_tool"), []);
 });
 
 test("every branch of every tree ends at a leaf with an outcome", () => {
   const walkToLeaves = (treeDict, nodeDict, stepList) => {
-    if (!nodeDict.questionString) return assert.match(getWalkDict(torahStore, treeDict, stepList).outcomeString, /^(finding|step|ask|note|pass)$/);
+    if (!nodeDict.questionString) return assert.match(getWalkDict(torahStore, treeDict, stepList).outcomeString, /^(finding|step|guidance|ask|note|pass)$/);
     nodeDict.answerDictList.forEach(({ keyString }) => walkToLeaves(treeDict, getNextNode(torahStore, nodeDict.idString, keyString), [...stepList, { decisionString: nodeDict.idString, answerString: keyString }]));
   };
   getDecisionTreeList(torahStore).forEach((treeDict) => walkToLeaves(treeDict, getDecisionNode(torahStore, treeDict.startIdString), []));
+});
+
+test("every rule and statement of the Torah answers some question", () => {
+  const reachableIdList = [];
+  const addReachableIds = (nodeDict) => {
+    reachableIdList.push(nodeDict.idString);
+    nodeDict.answerDictList?.forEach(({ keyString }) => addReachableIds(getNextNode(torahStore, nodeDict.idString, keyString)));
+  };
+  addReachableIds(getDecisionNode(torahStore, "what_is_asked"));
+  const ruleIdList = torahStore.query("PREFIX t: <https://theboringcode.dev/ontology#> SELECT ?rule WHERE { VALUES ?type { t:Rule t:Statement } ?rule a ?type }").map((binding) => binding.get("rule").value.split("#")[1]);
+  assert.ok(ruleIdList.length > 30);
+  assert.deepEqual(ruleIdList.filter((ruleIdString) => !reachableIdList.includes(ruleIdString)), []);
 });
 
 test("a walk to a Torah rule gives the rule, the tree's outcome and the path", () => {

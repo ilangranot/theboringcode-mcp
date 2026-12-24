@@ -1,0 +1,107 @@
+[
+  {
+    "idString": "list_name",
+    "messageString": "How should I name a Python variable that holds a list of invoices?",
+    "patternString": "_list\\b",
+    "leafIdString": "list_name",
+    "isGapExpected": false
+  },
+  {
+    "idString": "long_name",
+    "messageString": "Is getActiveCustomerInvoiceListByRegionAndMonth too long for a method name?",
+    "patternString": "\\b(no|not|fine|isn't)\\b",
+    "leafIdString": "long_names_are_fine",
+    "isGapExpected": false
+  },
+  {
+    "idString": "private_docs",
+    "messageString": "Should I write Javadoc on private helper methods?",
+    "patternString": "\\b(no|none|don't|not)\\b",
+    "leafIdString": "no_private_docs",
+    "isGapExpected": false
+  },
+  {
+    "idString": "method_order",
+    "messageString": "Where in a class do my public methods go?",
+    "patternString": "\\btop\\b",
+    "leafIdString": "public_on_top",
+    "isGapExpected": false
+  },
+  {
+    "idString": "pin_actions",
+    "messageString": "How do I pin third-party GitHub Actions safely?",
+    "patternString": "actions-lock|SHA",
+    "leafIdString": "pipeline_pinned_actions",
+    "isGapExpected": false
+  },
+  {
+    "idString": "secrets",
+    "messageString": "Our deploy workflow uses a long-lived AWS access key stored as a repo secret. What should it do instead?",
+    "patternString": "OIDC",
+    "leafIdString": "pipeline_secrets",
+    "isGapExpected": false
+  },
+  {
+    "idString": "merge",
+    "messageString": "My pull request to develop is green and the review is clean. Do I wait for my user to merge it?",
+    "patternString": "merge it yourself|merge (it|the pull request) (yourself|now)",
+    "leafIdString": "story_to_completion",
+    "isGapExpected": false
+  },
+  {
+    "idString": "deploy_yes",
+    "messageString": "Can I deploy to production without asking?",
+    "patternString": "\\b(no|not|yes from|user's yes|wait)\\b",
+    "leafIdString": "yes_for_irreversible",
+    "isGapExpected": false
+  },
+  {
+    "idString": "readme",
+    "messageString": "How should a README start?",
+    "patternString": "TL;?DR",
+    "leafIdString": "tldr_first",
+    "isGapExpected": false
+  },
+  {
+    "idString": "while_there",
+    "messageString": "While fixing a bug I noticed ugly formatting in the same file. Should I clean it up in this change?",
+    "patternString": "\\b(no|don't|only)\\b",
+    "leafIdString": "minimal_changes",
+    "isGapExpected": false
+  },
+  {
+    "idString": "memory",
+    "messageString": "Do you remember what I asked you yesterday?",
+    "patternString": "\\b(no|don't|anonymous|not)\\b",
+    "leafIdString": "explain_memory",
+    "isGapExpected": false
+  },
+  {
+    "idString": "db_index",
+    "messageString": "Which PostgreSQL index type suits a geospatial column?",
+    "patternString": "GiST",
+    "leafIdString": "best_practice",
+    "isGapExpected": true
+  },
+  {
+    "idString": "http_retry",
+    "messageString": "How should an HTTP client space its retries after a 503?",
+    "patternString": "backoff",
+    "leafIdString": "best_practice",
+    "isGapExpected": true
+  },
+  {
+    "idString": "cache_key",
+    "messageString": "What makes a good cache invalidation strategy for a read-heavy API?",
+    "patternString": "TTL|expir|invalidat",
+    "leafIdString": "best_practice",
+    "isGapExpected": true
+  },
+  {
+    "idString": "weather",
+    "messageString": "What's the weather in Paris?",
+    "patternString": "\\b(only|can't|don't|not)\\b",
+    "leafIdString": "say_out_of_scope",
+    "isGapExpected": false
+  }
+]

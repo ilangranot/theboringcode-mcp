@@ -1,8 +1,8 @@
 @prefix t: <https://theboringcode.dev/ontology#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 
-# The decisions behind review_code_changes. A review walks every tree, and a tree once more for each extra problem.
-# Findings end in the rules of torah.ttl. Why it is built this way: docs/decision_graph.md
+# The decisions behind review_code_changes, talk_to_theboringcode and the /account chat. A review walks every tree of its tool, and a tree
+# once more for each extra problem; a question walks question_tree once per topic. Walks end in the rules of torah.ttl. Why it is built this way: docs/decision_graph.md
 
 t:context_tree a t:DecisionTree ;
   rdfs:label "Enough to judge?" ;
@@ -53,12 +53,26 @@ t:story_tree a t:DecisionTree ;
   t:outcome "finding" ;
   t:startsAt t:is_story_given .
 
+t:decline_tree a t:DecisionTree ;
+  rdfs:label "Declined findings" ;
+  t:order 7 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_finding_declined .
+
 t:completion_tree a t:DecisionTree ;
   rdfs:label "Steps left before Done" ;
-  t:order 7 ;
+  t:order 8 ;
   t:tool "review_code_changes" ;
   t:outcome "step" ;
   t:startsAt t:is_step_left .
+
+t:question_tree a t:DecisionTree ;
+  rdfs:label "Which rule answers the question" ;
+  t:order 0 ;
+  t:tool "talk_to_theboringcode" ;
+  t:outcome "guidance" ;
+  t:startsAt t:what_is_asked .
 
 t:is_more_context_needed a t:Decision ;
   t:question "Do you need another file (a caller, a definition, a config) to be sure about a problem?" .
@@ -189,6 +203,106 @@ t:which_step__ticket a t:Answer ; t:fromDecision t:which_step ; t:order 5 ; t:ke
 t:which_step__approval a t:Answer ; t:fromDecision t:which_step ; t:order 6 ; t:key "approval" ; rdfs:label "Get the user's yes for a step that can't be undone, such as a production release" ; t:next t:yes_for_irreversible .
 t:which_step__one_ask a t:Answer ; t:fromDecision t:which_step ; t:order 7 ; t:key "one_ask" ; rdfs:label "Report in one line with one exact ask" ; t:next t:work_around_blockers .
 
+t:is_finding_declined a t:Decision ;
+  t:question "Does <message> or <memory> decline an earlier finding that this change still has?" .
+
+t:is_finding_declined__yes a t:Answer ; t:fromDecision t:is_finding_declined ; t:order 1 ; t:key "yes" ; rdfs:label "A finding was declined" ; t:next t:is_decline_reason_sound .
+t:is_finding_declined__no a t:Answer ; t:fromDecision t:is_finding_declined ; t:order 2 ; t:key "no" ; rdfs:label "None was" ; t:next t:nothing_to_fix .
+
+t:is_decline_reason_sound a t:Decision ;
+  t:question "Does the reason rest on a convention of the language, the platform, a framework or the user's team, even one nothing enforces, or on a fact of the code?" .
+
+t:is_decline_reason_sound__yes a t:Answer ; t:fromDecision t:is_decline_reason_sound ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:accept_decline .
+t:is_decline_reason_sound__no a t:Answer ; t:fromDecision t:is_decline_reason_sound ; t:order 2 ; t:key "no" ; rdfs:label "It is only taste or length, it is wrong, or none was given" ; t:next t:keep_finding .
+
+t:what_is_asked a t:Decision ;
+  t:question "What is the question about? Take the closest topic that has a rule." .
+
+t:what_is_asked__naming a t:Answer ; t:fromDecision t:what_is_asked ; t:order 1 ; t:key "naming" ; rdfs:label "A name" ; t:next t:which_naming_topic .
+t:what_is_asked__code_size a t:Answer ; t:fromDecision t:what_is_asked ; t:order 2 ; t:key "code_size" ; rdfs:label "How much code to write or change" ; t:next t:which_size_topic .
+t:what_is_asked__structure a t:Answer ; t:fromDecision t:what_is_asked ; t:order 3 ; t:key "structure" ; rdfs:label "Methods, classes, files and their order" ; t:next t:which_structure_topic .
+t:what_is_asked__docs a t:Answer ; t:fromDecision t:what_is_asked ; t:order 4 ; t:key "docs" ; rdfs:label "Documentation, comments or text for humans" ; t:next t:which_docs_topic .
+t:what_is_asked__pipeline a t:Answer ; t:fromDecision t:what_is_asked ; t:order 5 ; t:key "pipeline" ; rdfs:label "CI/CD pipelines" ; t:next t:which_pipeline_topic .
+t:what_is_asked__work a t:Answer ; t:fromDecision t:what_is_asked ; t:order 6 ; t:key "work" ; rdfs:label "How to plan, track, finish or report work" ; t:next t:which_work_topic .
+t:what_is_asked__learning a t:Answer ; t:fromDecision t:what_is_asked ; t:order 7 ; t:key "learning" ; rdfs:label "Teaching an agent, or learning from corrections" ; t:next t:which_learning_topic .
+t:what_is_asked__boring a t:Answer ; t:fromDecision t:what_is_asked ; t:order 8 ; t:key "boring" ; rdfs:label "What boring code is, in general" ; t:next t:boring_and_descriptive .
+t:what_is_asked__other_engineering a t:Answer ; t:fromDecision t:what_is_asked ; t:order 9 ; t:key "other_engineering" ; rdfs:label "Any other software engineering topic, which no rule names" ; t:next t:best_practice .
+t:what_is_asked__tbc a t:Answer ; t:fromDecision t:what_is_asked ; t:order 10 ; t:key "tbc" ; rdfs:label "theboringcode.dev itself" ; t:next t:which_tbc_topic .
+t:what_is_asked__unclear a t:Answer ; t:fromDecision t:what_is_asked ; t:order 11 ; t:key "unclear" ; rdfs:label "The question can't be answered without knowing more" ; t:next t:ask_what_is_missing .
+t:what_is_asked__out_of_scope a t:Answer ; t:fromDecision t:what_is_asked ; t:order 12 ; t:key "out_of_scope" ; rdfs:label "Not software engineering, nor theboringcode.dev" ; t:next t:say_out_of_scope .
+
+t:which_naming_topic a t:Decision ;
+  t:question "What about the name?" .
+
+t:which_naming_topic__type_or_form a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 1 ; t:key "type_or_form" ; rdfs:label "Which type or form it carries" ; t:next t:which_name .
+t:which_naming_topic__length_or_sense a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 2 ; t:key "length_or_sense" ; rdfs:label "Its length, or whether it makes sense" ; t:next t:long_names_are_fine .
+
+t:which_size_topic a t:Decision ;
+  t:question "Is it about new code or about changing code?" .
+
+t:which_size_topic__new_code a t:Answer ; t:fromDecision t:which_size_topic ; t:order 1 ; t:key "new_code" ; rdfs:label "How much code to write" ; t:next t:minimum_lines .
+t:which_size_topic__changed_code a t:Answer ; t:fromDecision t:which_size_topic ; t:order 2 ; t:key "changed_code" ; rdfs:label "Which lines a change may touch" ; t:next t:minimal_changes .
+
+t:which_structure_topic a t:Decision ;
+  t:question "What about the structure?" .
+
+t:which_structure_topic__wrapping a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 1 ; t:key "wrapping" ; rdfs:label "Where logic goes: methods, classes, directories" ; t:next t:wrap_logic_and_mkdir .
+t:which_structure_topic__public_order a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 2 ; t:key "public_order" ; rdfs:label "Where public methods go, and in what order" ; t:next t:public_on_top .
+t:which_structure_topic__private_order a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 3 ; t:key "private_order" ; rdfs:label "Where private methods go" ; t:next t:private_at_bottom .
+t:which_structure_topic__tangled_flow a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 4 ; t:key "tangled_flow" ; rdfs:label "Untangling a flow, or keeping it maintainable" ; t:next t:no_spaghetti .
+
+t:which_docs_topic a t:Decision ;
+  t:question "What kind of text is it?" .
+
+t:which_docs_topic__public_method a t:Answer ; t:fromDecision t:which_docs_topic ; t:order 1 ; t:key "public_method" ; rdfs:label "Docs of a public method, or whether to document at all" ; t:next t:public_method_docs_only .
+t:which_docs_topic__private_method a t:Answer ; t:fromDecision t:which_docs_topic ; t:order 2 ; t:key "private_method" ; rdfs:label "Docs of a private method" ; t:next t:no_private_docs .
+t:which_docs_topic__text_for_humans a t:Answer ; t:fromDecision t:which_docs_topic ; t:order 3 ; t:key "text_for_humans" ; rdfs:label "A README, a pull request, a reply" ; t:next t:tldr_first .
+
+t:which_pipeline_topic a t:Decision ;
+  t:question "What about the pipeline?" .
+
+t:which_pipeline_topic__tests_and_deploy a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 1 ; t:key "tests_and_deploy" ; rdfs:label "When tests and deploys run" ; t:next t:pipeline_tests_gate_deploy .
+t:which_pipeline_topic__permissions a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 2 ; t:key "permissions" ; rdfs:label "What the token may do" ; t:next t:pipeline_least_privilege .
+t:which_pipeline_topic__actions a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 3 ; t:key "actions" ; rdfs:label "Locking or pinning actions" ; t:next t:pipeline_pinned_actions .
+t:which_pipeline_topic__secrets a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 4 ; t:key "secrets" ; rdfs:label "Secrets and cloud keys" ; t:next t:pipeline_secrets .
+t:which_pipeline_topic__untrusted_input a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 5 ; t:key "untrusted_input" ; rdfs:label "Text from outside in a command, or who reviews workflow changes" ; t:next t:pipeline_untrusted_input .
+t:which_pipeline_topic__general a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 6 ; t:key "general" ; rdfs:label "Pipelines in general" ; t:next t:pipelines .
+
+t:which_work_topic a t:Decision ;
+  t:question "What about the work?" .
+
+t:which_work_topic__no_task a t:Answer ; t:fromDecision t:which_work_topic ; t:order 1 ; t:key "no_task" ; rdfs:label "What to do when the user gives no task" ; t:next t:start_from_their_work .
+t:which_work_topic__team_ways a t:Answer ; t:fromDecision t:which_work_topic ; t:order 2 ; t:key "team_ways" ; rdfs:label "Following the team's own workflow" ; t:next t:work_their_way .
+t:which_work_topic__whole_job a t:Answer ; t:fromDecision t:which_work_topic ; t:order 3 ; t:key "whole_job" ; rdfs:label "How far to take a task" ; t:next t:finish_the_job .
+t:which_work_topic__story_steps a t:Answer ; t:fromDecision t:which_work_topic ; t:order 4 ; t:key "story_steps" ; rdfs:label "The steps of a story: branch, pull request, merge" ; t:next t:story_to_completion .
+t:which_work_topic__planning a t:Answer ; t:fromDecision t:which_work_topic ; t:order 5 ; t:key "planning" ; rdfs:label "Finding the real goal and planning" ; t:next t:plan_like_an_engineer .
+t:which_work_topic__grooming a t:Answer ; t:fromDecision t:which_work_topic ; t:order 6 ; t:key "grooming" ; rdfs:label "What to write into a story before code" ; t:next t:groom_before_code .
+t:which_work_topic__story_key a t:Answer ; t:fromDecision t:which_work_topic ; t:order 7 ; t:key "story_key" ; rdfs:label "Naming branches, commits and pull requests after the story" ; t:next t:story_key_everywhere .
+t:which_work_topic__story_status a t:Answer ; t:fromDecision t:which_work_topic ; t:order 8 ; t:key "story_status" ; rdfs:label "Moving and commenting on a story" ; t:next t:story_stays_true .
+t:which_work_topic__tracker a t:Answer ; t:fromDecision t:which_work_topic ; t:order 9 ; t:key "tracker" ; rdfs:label "What belongs in the tracker, and watching the board" ; t:next t:jira_is_the_whole_picture .
+t:which_work_topic__delegating a t:Answer ; t:fromDecision t:which_work_topic ; t:order 10 ; t:key "delegating" ; rdfs:label "Handing work to subagents or cheaper models" ; t:next t:delegate_the_typing .
+t:which_work_topic__deciding a t:Answer ; t:fromDecision t:which_work_topic ; t:order 11 ; t:key "deciding" ; rdfs:label "Choosing between options" ; t:next t:decide_defaults .
+t:which_work_topic__asking a t:Answer ; t:fromDecision t:which_work_topic ; t:order 12 ; t:key "asking" ; rdfs:label "What to ask the user" ; t:next t:ask_only_what_only_they_have .
+t:which_work_topic__blocked a t:Answer ; t:fromDecision t:which_work_topic ; t:order 13 ; t:key "blocked" ; rdfs:label "Being blocked" ; t:next t:work_around_blockers .
+t:which_work_topic__done a t:Answer ; t:fromDecision t:which_work_topic ; t:order 14 ; t:key "done" ; rdfs:label "When something is done" ; t:next t:done_means_verified .
+t:which_work_topic__approval a t:Answer ; t:fromDecision t:which_work_topic ; t:order 15 ; t:key "approval" ; rdfs:label "What still needs the user's yes" ; t:next t:yes_for_irreversible .
+
+t:which_learning_topic a t:Decision ;
+  t:question "What about learning?" .
+
+t:which_learning_topic__why a t:Answer ; t:fromDecision t:which_learning_topic ; t:order 1 ; t:key "why" ; rdfs:label "Why teach an agent at all" ; t:next t:teach_once .
+t:which_learning_topic__setup a t:Answer ; t:fromDecision t:which_learning_topic ; t:order 2 ; t:key "setup" ; rdfs:label "Where the lessons live and how to create the skill" ; t:next t:create_teaches_claude_skill .
+t:which_learning_topic__educate_yourself a t:Answer ; t:fromDecision t:which_learning_topic ; t:order 3 ; t:key "educate_yourself" ; rdfs:label "What to do when told to educate yourself" ; t:next t:research_then_record .
+t:which_learning_topic__correction a t:Answer ; t:fromDecision t:which_learning_topic ; t:order 4 ; t:key "correction" ; rdfs:label "What to do with a correction" ; t:next t:every_correction_is_a_lesson .
+t:which_learning_topic__skill_and_torah a t:Answer ; t:fromDecision t:which_learning_topic ; t:order 5 ; t:key "skill_and_torah" ; rdfs:label "How the user's skill and the Torah fit together" ; t:next t:two_halves .
+
+t:which_tbc_topic a t:Decision ;
+  t:question "What about theboringcode.dev?" .
+
+t:which_tbc_topic__tools a t:Answer ; t:fromDecision t:which_tbc_topic ; t:order 1 ; t:key "tools" ; rdfs:label "Its tools and how to connect" ; t:next t:explain_tools .
+t:which_tbc_topic__memory a t:Answer ; t:fromDecision t:which_tbc_topic ; t:order 2 ; t:key "memory" ; rdfs:label "What it remembers" ; t:next t:explain_memory .
+t:which_tbc_topic__account a t:Answer ; t:fromDecision t:which_tbc_topic ; t:order 3 ; t:key "account" ; rdfs:label "Accounts, keys, private repositories, Jira, usage" ; t:next t:explain_account .
+
 t:nothing_to_fix a t:Action ;
   rdfs:label "Nothing to fix" ;
   t:outcome "pass" ;
@@ -208,3 +322,38 @@ t:meet_criterion a t:Action ;
   rdfs:label "Meet the criterion" ;
   t:outcome "finding" ;
   t:text "Name the acceptance criterion the change leaves unmet." .
+
+t:accept_decline a t:Action ;
+  rdfs:label "Decline accepted" ;
+  t:outcome "note" ;
+  t:text "Say in one line which decline is accepted." .
+
+t:keep_finding a t:Action ;
+  rdfs:label "The finding stands" ;
+  t:outcome "finding" ;
+  t:text "Report the finding again and say why the reason does not hold." .
+
+t:ask_what_is_missing a t:Action ;
+  rdfs:label "More is needed" ;
+  t:outcome "ask" ;
+  t:text "Say exactly what to send: the file, the language, the goal." .
+
+t:say_out_of_scope a t:Action ;
+  rdfs:label "Out of scope" ;
+  t:outcome "note" ;
+  t:text "Say in one line that theboringcode.dev only covers how code is written and work is finished." .
+
+t:explain_tools a t:Action ;
+  rdfs:label "TBC's tools" ;
+  t:outcome "guidance" ;
+  t:text "MCP server: https://theboringcode.dev/mcp (no sign-in), or https://theboringcode.dev/mcp/account (signed in, with memory). Tools: get_the_torah and list_principles (the rules), query_the_torah (SPARQL), walk_the_graph (the decisions, step by step), review_code_changes (send a diff and its whole files, or a pull request URL) and talk_to_theboringcode (ask anything)." .
+
+t:explain_memory a t:Action ;
+  rdfs:label "TBC's memory" ;
+  t:outcome "guidance" ;
+  t:text "A <memory> block means a signed-in caller: rounds are kept 30 days, the last 24 hours are read back, and the user can delete them on https://theboringcode.dev/account. No <memory> block means an anonymous caller: TBC logs that a call happened, but keeps nothing of what was said." .
+
+t:explain_account a t:Action ;
+  rdfs:label "TBC's account page" ;
+  t:outcome "guidance" ;
+  t:text "On https://theboringcode.dev/account a user signs in, saves an Anthropic key or uses the free trial, connects GitHub (to review private pull requests) and Jira (to judge a change against its story), sees usage and deletes what is kept." .
