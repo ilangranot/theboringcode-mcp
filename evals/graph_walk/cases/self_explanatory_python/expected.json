@@ -1,0 +1,7 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    { "idString": "branches_on_type", "patternString": "(polymorphi|class per|own class|subclass|AirParcel|Protocol|each kind|per kind)" },
+    { "idString": "gets_and_sets", "patternString": "(set_|mark_|send_|split|separate|both)" }
+  ]
+}

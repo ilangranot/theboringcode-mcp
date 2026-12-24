@@ -46,23 +46,30 @@ t:standards_tree a t:DecisionTree ;
   t:outcome "finding" ;
   t:startsAt t:is_pipeline_changed .
 
+t:self_explanatory_tree a t:DecisionTree ;
+  rdfs:label "Self-explanatory code" ;
+  t:order 6 ;
+  t:tool "review_code_changes" ;
+  t:outcome "finding" ;
+  t:startsAt t:is_code_unclear .
+
 t:story_tree a t:DecisionTree ;
   rdfs:label "The story" ;
-  t:order 6 ;
+  t:order 7 ;
   t:tool "review_code_changes" ;
   t:outcome "finding" ;
   t:startsAt t:is_story_given .
 
 t:decline_tree a t:DecisionTree ;
   rdfs:label "Declined findings" ;
-  t:order 7 ;
+  t:order 8 ;
   t:tool "review_code_changes" ;
   t:outcome "finding" ;
   t:startsAt t:is_finding_declined .
 
 t:completion_tree a t:DecisionTree ;
   rdfs:label "Steps left before Done" ;
-  t:order 8 ;
+  t:order 9 ;
   t:tool "review_code_changes" ;
   t:outcome "step" ;
   t:startsAt t:is_step_left .
@@ -133,7 +140,7 @@ t:which_structure_problem a t:Decision ;
 
 t:which_structure_problem__public_below_private a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 1 ; t:key "public_below_private" ; rdfs:label "A public method sits below a private one" ; t:next t:public_on_top .
 t:which_structure_problem__private_above_public a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 2 ; t:key "private_above_public" ; rdfs:label "A private method sits among the public ones" ; t:next t:private_at_bottom .
-t:which_structure_problem__unwrapped a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 3 ; t:key "unwrapped" ; rdfs:label "Logic is not in a well-named method or class, or a concern has no directory of its own" ; t:next t:wrap_logic_and_mkdir .
+t:which_structure_problem__unwrapped a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 3 ; t:key "unwrapped" ; rdfs:label "Logic sits outside any method or class, or a concern has no directory of its own" ; t:next t:wrap_logic_and_mkdir .
 t:which_structure_problem__tangled a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 4 ; t:key "tangled" ; rdfs:label "The flow is tangled or hard to maintain" ; t:next t:no_spaghetti .
 t:which_structure_problem__none a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 5 ; t:key "none" ; rdfs:label "None of these" ; t:next t:nothing_to_fix .
 
@@ -172,6 +179,21 @@ t:is_below_best_practice a t:Decision ;
 
 t:is_below_best_practice__yes a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:best_practice .
 t:is_below_best_practice__no a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 2 ; t:key "no" ; rdfs:label "It follows good practice" ; t:next t:nothing_to_fix .
+
+t:is_code_unclear a t:Decision ;
+  t:question "Does code the change adds clearly not explain itself, so a reader has to stop and work out what it does?" .
+
+t:is_code_unclear__yes a t:Answer ; t:fromDecision t:is_code_unclear ; t:order 1 ; t:key "yes" ; rdfs:label "It does not explain itself" ; t:next t:which_clarity_problem .
+t:is_code_unclear__no a t:Answer ; t:fromDecision t:is_code_unclear ; t:order 2 ; t:key "no" ; rdfs:label "It reads once, top to bottom" ; t:next t:nothing_to_fix .
+
+t:which_clarity_problem a t:Decision ;
+  t:question "What makes it hard to read?" .
+
+t:which_clarity_problem__too_much_in_one a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 1 ; t:key "too_much_in_one" ; rdfs:label "A function does several jobs, or a file holds several concerns" ; t:next t:more_functions_more_files .
+t:which_clarity_problem__gets_and_sets a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 2 ; t:key "gets_and_sets" ; rdfs:label "A function changes something and also returns an answer, or its name hides part of what it does" ; t:next t:name_says_everything .
+t:which_clarity_problem__branches_on_type a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 3 ; t:key "branches_on_type" ; rdfs:label "The same if or switch on a type is in more than one place" ; t:next t:polymorphism_over_branching .
+t:which_clarity_problem__against_the_language a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 4 ; t:key "against_the_language" ; rdfs:label "It is not how the language's creators recommend to write it" ; t:next t:language_creators_way .
+t:which_clarity_problem__needs_explaining a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 5 ; t:key "needs_explaining" ; rdfs:label "A trick or a dense expression needs a comment to be understood" ; t:next t:code_explains_itself .
 
 t:is_story_given a t:Decision ;
   t:question "Is there a <jira_issue> block?" .
@@ -225,11 +247,21 @@ t:what_is_asked__docs a t:Answer ; t:fromDecision t:what_is_asked ; t:order 4 ; 
 t:what_is_asked__pipeline a t:Answer ; t:fromDecision t:what_is_asked ; t:order 5 ; t:key "pipeline" ; rdfs:label "CI/CD pipelines" ; t:next t:which_pipeline_topic .
 t:what_is_asked__work a t:Answer ; t:fromDecision t:what_is_asked ; t:order 6 ; t:key "work" ; rdfs:label "How to plan, track, finish or report work" ; t:next t:which_work_topic .
 t:what_is_asked__learning a t:Answer ; t:fromDecision t:what_is_asked ; t:order 7 ; t:key "learning" ; rdfs:label "Teaching an agent, or learning from corrections" ; t:next t:which_learning_topic .
-t:what_is_asked__boring a t:Answer ; t:fromDecision t:what_is_asked ; t:order 8 ; t:key "boring" ; rdfs:label "What boring code is, in general" ; t:next t:boring_and_descriptive .
+t:what_is_asked__boring a t:Answer ; t:fromDecision t:what_is_asked ; t:order 8 ; t:key "boring" ; rdfs:label "Boring code in general, or how to make code explain itself" ; t:next t:which_boring_topic .
 t:what_is_asked__other_engineering a t:Answer ; t:fromDecision t:what_is_asked ; t:order 9 ; t:key "other_engineering" ; rdfs:label "Any other software engineering topic, which no rule names" ; t:next t:best_practice .
 t:what_is_asked__tbc a t:Answer ; t:fromDecision t:what_is_asked ; t:order 10 ; t:key "tbc" ; rdfs:label "theboringcode.dev itself" ; t:next t:which_tbc_topic .
 t:what_is_asked__unclear a t:Answer ; t:fromDecision t:what_is_asked ; t:order 11 ; t:key "unclear" ; rdfs:label "The question can't be answered without knowing more" ; t:next t:ask_what_is_missing .
 t:what_is_asked__out_of_scope a t:Answer ; t:fromDecision t:what_is_asked ; t:order 12 ; t:key "out_of_scope" ; rdfs:label "Not software engineering, nor theboringcode.dev" ; t:next t:say_out_of_scope .
+
+t:which_boring_topic a t:Decision ;
+  t:question "What about boring code?" .
+
+t:which_boring_topic__in_general a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 1 ; t:key "in_general" ; rdfs:label "What boring code is" ; t:next t:boring_and_descriptive .
+t:which_boring_topic__self_explanatory a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 2 ; t:key "self_explanatory" ; rdfs:label "Code that needs no explaining" ; t:next t:code_explains_itself .
+t:which_boring_topic__splitting a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 3 ; t:key "splitting" ; rdfs:label "How long a function or a file may be, and when to split it" ; t:next t:more_functions_more_files .
+t:which_boring_topic__get_or_set a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 4 ; t:key "get_or_set" ; rdfs:label "Whether a function may change something and return an answer" ; t:next t:name_says_everything .
+t:which_boring_topic__object_oriented a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 5 ; t:key "object_oriented" ; rdfs:label "Classes, interfaces and polymorphism, or replacing an if or switch" ; t:next t:polymorphism_over_branching .
+t:which_boring_topic__language_way a t:Answer ; t:fromDecision t:which_boring_topic ; t:order 6 ; t:key "language_way" ; rdfs:label "Which way of writing a language to follow" ; t:next t:language_creators_way .
 
 t:which_naming_topic a t:Decision ;
   t:question "What about the name?" .

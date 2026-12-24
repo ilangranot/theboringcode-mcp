@@ -407,3 +407,63 @@ t:yes_for_irreversible a t:Rule ;
   t:partOf t:work_to_completion ;
   t:order 16 ;
   t:text "Steps that can't be undone or that reach other people (deploying to production, deleting data, sending messages, spending money) still wait for your user's yes. Everything else: just do it." .
+
+t:self_explanatory a t:Principle ;
+  t:order 7 ;
+  t:fileName "07_self_explanatory.md" ;
+  t:title "Self-explanatory code" .
+
+t:code_explains_itself a t:Statement ;
+  rdfs:label "Code explains itself" ;
+  t:partOf t:self_explanatory ;
+  t:order 1 ;
+  t:text "Boring code is self-explanatory. Read it once, top to bottom, and you know what it does: no comment, no guess, no trick." .
+
+t:more_functions_more_files a t:Rule ;
+  rdfs:label "More functions, more files" ;
+  t:partOf t:self_explanatory ;
+  t:order 2 ;
+  t:text "Prefer more functions and more files over longer ones: one job per function, one concern per file. Minimal LOC cuts fluff, never a well-named function." .
+
+t:name_says_everything a t:Rule ;
+  rdfs:label "Get or set, never both" ;
+  t:partOf t:self_explanatory ;
+  t:order 3 ;
+  t:text "A function's name says everything it does, in simple words. It gets or it sets, never both at the same time: one that changes something doesn't also return an answer." .
+
+t:polymorphism_over_branching a t:Rule ;
+  rdfs:label "OOP and polymorphism" ;
+  t:partOf t:self_explanatory ;
+  t:order 4 ;
+  t:text "Use the object-oriented tools your language has: classes, interfaces, polymorphism. When behavior depends on a type, each type gets its own class with the same method, instead of the same `if` or `switch` in many places." .
+
+t:language_creators_way a t:Rule ;
+  rdfs:label "The language creators' way" ;
+  t:partOf t:self_explanatory ;
+  t:order 5 ;
+  t:text "Write each language the way its creators recommend: their docs, style guide and standard library (PEP 8 for Python, Effective Go for Go), not the most common code out there, which is low quality." .
+
+t:self_explanatory_example a t:Example ;
+  rdfs:label "Self-explanatory example (Java)" ;
+  t:partOf t:self_explanatory ;
+  t:order 6 ;
+  t:language "java" ;
+  t:code """public interface Discount {
+    /**
+     * Returns the price after this discount.
+     *
+     * @param price the full price
+     * @return the discounted price
+     */
+    BigDecimal getDiscountedPriceFrom(BigDecimal price);
+}
+
+public class StudentDiscount implements Discount {
+    @Override
+    public BigDecimal getDiscountedPriceFrom(BigDecimal price) {
+        return price.multiply(new BigDecimal(\"0.80\"));
+    }
+}
+
+// The caller never asks which discount it is.
+invoice.setTotal(discount.getDiscountedPriceFrom(price));""" .

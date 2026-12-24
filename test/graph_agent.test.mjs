@@ -17,7 +17,7 @@ const getWalk = (treeString, stepString, locationString = "", noteString = "") =
   stepList: stepString.split(" ").map((pairString) => ({ decisionString: pairString.split("=")[0], answerString: pairString.split("=")[1] })) });
 const CLEAN_WALK_LIST = [getWalk("context_tree", "is_more_context_needed=no"), getWalk("naming_tree", "are_names_added=no"), getWalk("minimal_loc_tree", "is_code_needless=no is_change_unrelated=no"),
   getWalk("structure_tree", "is_logic_added=no"), getWalk("docs_tree", "is_doc_wrong=no"), getWalk("standards_tree", "is_pipeline_changed=no is_below_best_practice=no"),
-  getWalk("story_tree", "is_story_given=no"), getWalk("decline_tree", "is_finding_declined=no"), getWalk("completion_tree", "is_step_left=no")];
+  getWalk("self_explanatory_tree", "is_code_unclear=no"), getWalk("story_tree", "is_story_given=no"), getWalk("decline_tree", "is_finding_declined=no"), getWalk("completion_tree", "is_step_left=no")];
 const getWalkListWith = (walk) => [...CLEAN_WALK_LIST.filter(({ treeString }) => treeString !== walk.treeString), walk];
 
 test("a covered review is written from the leaves: file:line, the fix, the rule and the path; the request has the trees, not the Torah", async () => {
@@ -26,7 +26,7 @@ test("a covered review is written from the leaves: file:line, the fix, the rule 
   assert.match(replyDict.replyString, /^1\. a\.py:3 Rename rows to row_list\. \(List: someDataTypeList, https:\/\/theboringcode\.dev\/the_torah\/01_naming\.md\) \[naming_tree: are_names_added=yes > is_type_missing=yes > which_name=list > list_name\]\n/);
   assert.deepEqual(getReviewOutcomeDict(replyDict.replyString), { reviewFindingCountInteger: 1, isCleanReview: false });
   assert.equal(replyDict.coverageString, "covered");
-  assert.equal(replyDict.decisionPathString.split("\n").length, 9);
+  assert.equal(replyDict.decisionPathString.split("\n").length, 10);
   assert.ok(!replyDict.decisionPathString.includes("row_list"));
   assert.equal(requestBodyDictList.length, 1);
   assert.match(requestBodyDictList[0].system[0].text, /is_type_missing: /);

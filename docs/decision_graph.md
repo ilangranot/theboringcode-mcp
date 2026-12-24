@@ -33,7 +33,7 @@ The data is in [decisions.ttl](../content/ontology/decisions.ttl). `npm run buil
 | Tool | Decision | In the graph |
 |---|---|---|
 | review_code_changes | Is another file needed? | `context_tree` |
-| review_code_changes | Naming, minimal LOC, structure, docs, standards | one tree each |
+| review_code_changes | Naming, minimal LOC, structure, docs, standards, self-explanatory code | one tree each |
 | review_code_changes | Which acceptance criteria are unmet? | `story_tree` |
 | review_code_changes | Which steps are left before Done? | `completion_tree` |
 | review_code_changes | Does an earlier decline stand? | `decline_tree` |
@@ -92,3 +92,17 @@ What it doesn't show: we wrote the cases, they are small, and the grading matche
 | Seconds | 7.4 | 7.0 |
 
 The same limits apply: we wrote the questions, and "as expected" is a text match on the key point.
+
+### With `self_explanatory_tree`, December 24, 2026
+
+Run again after the tree was added, with one more change and two more questions.
+
+| | Whole Torah | Graph walk |
+|---|---|---|
+| Planted problems found, 12 changes, 3 runs each | 72 of 72 | 71 of 72 (the miss: a pipeline problem) |
+| Other findings per review | 2.6 | 0.5 |
+| Clean changes called clean | 0 of 6 | 6 of 6 |
+| Seconds per review | 10.1 | 12.2 |
+| Questions answered as expected, 17 questions, 2 runs each | 34 of 34 | 34 of 34, all at the right rule |
+
+One answer in `structure_tree` was reworded after this run, so it no longer overlaps the new tree. The three cases it touches were run again: every planted problem was found and the clean change was called clean.

@@ -10,7 +10,7 @@ const LIST_NAME_STEP_LIST = [["are_names_added", "yes"], ["is_type_missing", "ye
 
 test("a tool's trees come in walking order; a tool without trees has none", () => {
   assert.deepEqual(getDecisionTreeList(torahStore, "review_code_changes").map(({ idString }) => idString),
-    ["context_tree", "naming_tree", "minimal_loc_tree", "structure_tree", "docs_tree", "standards_tree", "story_tree", "decline_tree", "completion_tree"]);
+    ["context_tree", "naming_tree", "minimal_loc_tree", "structure_tree", "docs_tree", "standards_tree", "self_explanatory_tree", "story_tree", "decline_tree", "completion_tree"]);
   assert.deepEqual(getDecisionTreeList(torahStore, "no_such_tool"), []);
 });
 
