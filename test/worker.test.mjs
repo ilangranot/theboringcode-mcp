@@ -95,8 +95,17 @@ test("/review: a diff in, Torah findings out as text; empty when clean; POST onl
   assert.equal((await workerDict[MCP_URL_STRING].fetch(`${MCP_URL_STRING}/review`)).status, 405);
 });
 
-async function getStartedWorkerByHost(hostString) {
-  const worker = await unstable_startWorker({ config: "wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING, origin: { hostname: hostString, secure: true } } });
+test("unencrypted calls are sent to https as they are", async () => {
+  const httpWorker = await getStartedWorkerByHost("mcp.theboringcode.dev", false);
+  // The Worker sees http; wrangler rewrites the location to the scheme fetched here.
+  const response = await httpWorker.fetch(`${MCP_URL_STRING}/mcp?notrack`, { method: "POST", body: "{}", redirect: "manual" });
+  await httpWorker.dispose();
+  assert.deepEqual([response.status, response.headers.get("location")], [308, `${MCP_URL_STRING}/mcp?notrack`]);
+});
+
+// persist false: each copy has its own database; copies that share one lock each other out.
+async function getStartedWorkerByHost(hostString, isSecure = true) {
+  const worker = await unstable_startWorker({ config: "wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING, persist: false, origin: { hostname: hostString, secure: isSecure } } });
   await worker.ready;
   return worker;
 }
