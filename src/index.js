@@ -29,8 +29,21 @@ export default {
 };
 
 function getRoutedResponse(request, env, ctx) {
-  const routeHandler = ROUTE_HANDLER_DICT[new URL(request.url).pathname];
+  const url = new URL(request.url);
+  if (isUnencryptedRequest(url, env)) return getHttpsRedirectResponse(url);
+  const routeHandler = ROUTE_HANDLER_DICT[url.pathname];
   return routeHandler ? routeHandler(request, env, ctx) : new Response("Not found. The MCP server is at /mcp.\n", { status: 404 });
+}
+
+function isUnencryptedRequest(url, env) {
+  return url.protocol === "http:" && url.host === new URL(env.MCP_ORIGIN).host;
+}
+
+function getHttpsRedirectResponse(url) {
+  const httpsUrl = new URL(url);
+  httpsUrl.protocol = "https:";
+  // 308, not 301: the client repeats its POST as a POST.
+  return Response.redirect(httpsUrl.toString(), 308);
 }
 
 async function getAnonymousEnv(env) {
