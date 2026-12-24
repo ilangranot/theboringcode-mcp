@@ -1,6 +1,6 @@
 // Logs every session with theboringcode.dev in D1 (table session_log), one row per request: when, what kind, who, from where, with which client,
-// what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent, or answers: no request or response bodies,
-// query strings or cookie values are stored. The message a review, a question or a chat came with is kept apart, for 30 days (src/session_log/received_prompt.js).
+// what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent: no request or response bodies,
+// query strings or cookie values are stored. The message a review, a question or a chat came with, and TBC's answer, are kept apart, for 30 days (src/session_log/received_prompt.js).
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
 // Each row has a visitor_key, which the caller gives, and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
@@ -29,15 +29,23 @@ const SCHEMA_CHANGE_STATEMENT_LIST = [
   "ALTER TABLE session_log ADD COLUMN graph_coverage TEXT",
   "ALTER TABLE session_log ADD COLUMN decision_path TEXT",
 ];
+// What the log is searched by. Without these every search reads the whole log, and D1's free plan stops at 5 million rows a day.
+const INDEX_STATEMENT_LIST = [
+  "CREATE INDEX IF NOT EXISTS session_log_visitor ON session_log(visitor_key, created_at)",
+  "CREATE INDEX IF NOT EXISTS session_log_tool ON session_log(mcp_tool, created_at) WHERE mcp_tool IS NOT NULL",
+  "CREATE INDEX IF NOT EXISTS session_log_path ON session_log(path, created_at)",
+  "CREATE INDEX IF NOT EXISTS session_log_coverage ON session_log(created_at) WHERE graph_coverage IS NOT NULL",
+];
 // A visitor's tracked rows in sessions: a gap of over 30 minutes since their previous row starts the next session.
-const VISITOR_SESSION_VIEW_STATEMENT_STRING = "CREATE VIEW IF NOT EXISTS visitor_session AS "
+// The last review's outcome is the last character of the greatest "time, id, outcome", found in the same pass: looking it up per session read the log again for each one.
+const VISITOR_SESSION_VIEW_STATEMENT_STRING = "CREATE VIEW visitor_session AS "
   + "WITH gap AS (SELECT id, visitor_key, created_at, mcp_tool, review_finding_count, is_clean_review, "
   + "CASE WHEN LAG(created_at) OVER visitor_window IS NULL OR (julianday(created_at) - julianday(LAG(created_at) OVER visitor_window)) * 1440 > 30 THEN 1 ELSE 0 END AS is_new_session "
   + "FROM session_log WHERE is_notrack IS NOT 1 AND visitor_key IS NOT NULL WINDOW visitor_window AS (PARTITION BY visitor_key ORDER BY created_at, id)), "
   + "numbered AS (SELECT *, SUM(is_new_session) OVER (PARTITION BY visitor_key ORDER BY created_at, id) AS session_number FROM gap) "
   + "SELECT visitor_key, session_number, MIN(created_at) AS started_at, MAX(created_at) AS ended_at, COUNT(*) AS request_count, group_concat(DISTINCT mcp_tool) AS mcp_tool_list, "
-  + "COUNT(review_finding_count) AS review_round_count, (SELECT last_review.is_clean_review FROM numbered AS last_review WHERE last_review.visitor_key = numbered.visitor_key "
-  + "AND last_review.session_number = numbered.session_number AND last_review.review_finding_count IS NOT NULL ORDER BY last_review.created_at DESC, last_review.id DESC LIMIT 1) AS is_last_review_clean "
+  + "COUNT(review_finding_count) AS review_round_count, "
+  + "CAST(substr(MAX(CASE WHEN review_finding_count IS NOT NULL THEN created_at || printf('%015d', id) || is_clean_review END), -1) AS INTEGER) AS is_last_review_clean "
   + "FROM numbered GROUP BY visitor_key, session_number";
 let schemaPromise;
 
@@ -47,7 +55,7 @@ let schemaPromise;
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with DB and STATS_ANALYTICS
  * @param {ExecutionContext} ctx the request's context: waitUntil for the write; auth (OAuth client) as the resource server sets it;
- *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage and the prompt to keep;
+ *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage, the prompt to keep and its answer;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
  * @param {object} handlerDict the caller's part, by name:
  * @param {() => Promise<Response>} handlerDict.getResponse answers the request
@@ -112,7 +120,7 @@ export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
 }
 
 /**
- * Makes sure the session_log table and the visitor_session view exist, once per Worker instance.
+ * Makes sure the session_log table, its indexes and the visitor_session view exist, once per Worker instance.
  *
  * @param {object} env Worker env with DB
  * @returns {Promise<void>} resolves when the schema is ready
@@ -170,7 +178,7 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
   const columnStringList = Object.keys(rowDict);
   const insertResult = await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
     .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
-  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString });
+  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString, answerString: sessionDict.answerString });
 }
 
 function getIntegerFromBoolean(booleanOrUndefined) {
@@ -186,5 +194,8 @@ async function addSchema(env) {
       if (!/duplicate column/i.test(error.message)) throw error;
     }
   }
-  await env.DB.prepare(VISITOR_SESSION_VIEW_STATEMENT_STRING).run();
+  await env.DB.batch(INDEX_STATEMENT_LIST.map((statementString) => env.DB.prepare(statementString)));
+  const viewRow = await env.DB.prepare("SELECT sql AS statementString FROM sqlite_master WHERE type = 'view' AND name = 'visitor_session'").first();
+  // One batch is one transaction, so nobody reads between the drop and the create.
+  if (viewRow?.statementString !== VISITOR_SESSION_VIEW_STATEMENT_STRING) await env.DB.batch([env.DB.prepare("DROP VIEW IF EXISTS visitor_session"), env.DB.prepare(VISITOR_SESSION_VIEW_STATEMENT_STRING)]);
 }

@@ -1,17 +1,10 @@
-// The visitor_session view, run in a local SQLite: a gap of over 30 minutes starts a new session; review rounds and the last round's outcome.
+// The visitor_session view, run in a local SQLite: a gap of over 30 minutes starts a new session; review rounds and the last round's outcome. And no search reads the whole log.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { getLoggedResponse } from "../src/session_log/session_log.js";
+import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 test("a visitor with a 40-minute gap has two sessions; reviews count rounds and the last one is clean; notrack and keyless rows are left out", async () => {
-  const testDatabase = new DatabaseSync(":memory:");
-  const env = { DB: { prepare: (sqlString) => ({ run: async () => testDatabase.exec(sqlString) }) } };
-  const waitPromiseList = [];
-  await getLoggedResponse(new Request("https://theboringcode.dev/mcp", { method: "POST", body: "{}" }), env, { waitUntil: (promise) => waitPromiseList.push(promise) }, {
-    getResponse: async () => new Response("", { headers: { "Content-Type": "text/html" } }), getVisitorDict: async () => ({ userIdInteger: null, visitorKeyString: null }) })
-    .then((response) => response.text());
-  await Promise.all(waitPromiseList);
+  const testDatabase = await getSchemaDatabase("sessions");
   const insertStatement = testDatabase.prepare("INSERT INTO session_log (created_at, session_type, visitor_key, mcp_tool, review_finding_count, is_clean_review, is_notrack) VALUES (?, 'mcp', ?, ?, ?, ?, ?)");
   [["2026-01-01T10:00:00.000Z", "anon:a", "get_the_torah", null, null, 0], ["2026-01-01T10:10:00.000Z", "anon:a", "review_code_changes", 3, 0, 0],
     ["2026-01-01T10:25:00.000Z", "anon:a", "review_code_changes", 0, 1, 0], ["2026-01-01T11:05:00.000Z", "anon:a", "get_the_torah", null, null, 0],
@@ -24,3 +17,32 @@ test("a visitor with a 40-minute gap has two sessions; reviews count rounds and 
     { visitor_key: "anon:b", session_number: 1, started_at: "2026-01-01T10:00:00.000Z", ended_at: "2026-01-01T10:00:00.000Z", request_count: 1, mcp_tool_list: "review_code_changes", review_round_count: 1, is_last_review_clean: 0 },
   ]);
 });
+
+test("a database with the older view gets the new one, and starting again leaves it alone", async () => {
+  const { testDatabase, DB } = getSqliteD1Dict();
+  testDatabase.exec("CREATE VIEW visitor_session AS SELECT 1 AS old_column");
+  await (await getSessionLogModule("older_view")).getSchemaReadyPromise({ DB });
+  assert.deepEqual(testDatabase.prepare("SELECT * FROM visitor_session").all(), []);
+  let isBatchWithDrop = false;
+  await (await getSessionLogModule("second_start")).getSchemaReadyPromise({ DB: { ...DB, prepare: (sqlString) => { isBatchWithDrop ||= sqlString.startsWith("DROP"); return DB.prepare(sqlString); } } });
+  assert.equal(isBatchWithDrop, false);
+});
+
+test("searching by visitor, tool, path or the graph's start uses an index, because D1 counts every row read", async () => {
+  const testDatabase = await getSchemaDatabase("indexes");
+  ["visitor_key = 'user:1' AND created_at >= '2026'", "(mcp_tool IN ('review_code_changes', 'talk_to_theboringcode') OR (path IN ('/review', '/api/chat') AND http_method = 'POST')) AND created_at >= '2026'", "graph_coverage IS NOT NULL"].forEach((conditionString) => {
+    const planString = testDatabase.prepare(`EXPLAIN QUERY PLAN SELECT MIN(created_at) FROM session_log WHERE ${conditionString}`).all().map(({ detail }) => detail).join("; ");
+    assert.match(planString, /USING (COVERING )?INDEX session_log_/, conditionString);
+  });
+});
+
+async function getSchemaDatabase(nameString) {
+  const { testDatabase, DB } = getSqliteD1Dict();
+  await (await getSessionLogModule(nameString)).getSchemaReadyPromise({ DB });
+  return testDatabase;
+}
+
+// A fresh copy of the module, which sets the schema up once per copy.
+function getSessionLogModule(nameString) {
+  return import(`../src/session_log/session_log.js?${nameString}`);
+}
