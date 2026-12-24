@@ -1,6 +1,6 @@
 // Logs every session with theboringcode.dev in D1 (table session_log), one row per request: when, what kind, who, from where, with which client,
-// what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent, or answers: no request or response bodies,
-// query strings or cookie values are stored. The message a review, a question or a chat came with is kept apart, for 30 days (src/session_log/received_prompt.js).
+// what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent: no request or response bodies,
+// query strings or cookie values are stored. The message a review, a question or a chat came with, and TBC's answer, are kept apart, for 30 days (src/session_log/received_prompt.js).
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
 // Each row has a visitor_key, which the caller gives, and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
@@ -47,7 +47,7 @@ let schemaPromise;
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with DB and STATS_ANALYTICS
  * @param {ExecutionContext} ctx the request's context: waitUntil for the write; auth (OAuth client) as the resource server sets it;
- *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage and the prompt to keep;
+ *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage, the prompt to keep and its answer;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
  * @param {object} handlerDict the caller's part, by name:
  * @param {() => Promise<Response>} handlerDict.getResponse answers the request
@@ -170,7 +170,7 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
   const columnStringList = Object.keys(rowDict);
   const insertResult = await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
     .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
-  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString });
+  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString, answerString: sessionDict.answerString });
 }
 
 function getIntegerFromBoolean(booleanOrUndefined) {

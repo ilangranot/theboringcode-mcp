@@ -169,6 +169,7 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
   }
 
   async function rememberAndGetAnswerString(answerString) {
+    if (callerDict.sessionDict) callerDict.sessionDict.answerString = answerString;
     await addMemoryRow(env, callerDict.memoryUserIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString, projectString }).catch(() => {});
     return answerString;
   }
