@@ -147,7 +147,10 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
     const replyDict = await getDecidedReplyDict(env, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString },
-      { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch(() => null);
+      { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch((error) => {
+        console.error("agent:", error.message);
+        return null;
+      });
     const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
     if (!replyDict?.replyString) {
       addFallbackDataPoint("fallback_error", replyDict?.usage, replyDict?.coverageString);
