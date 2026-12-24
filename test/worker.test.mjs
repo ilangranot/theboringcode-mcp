@@ -1,0 +1,79 @@
+// Integration tests: boots the real Worker next to a stub of the website's AccountService and calls it as an agent, a hook and a browser do.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { unstable_startWorker } from "wrangler";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+const MCP_URL_STRING = "https://mcp.theboringcode.dev";
+const SITE_URL_STRING = "https://theboringcode.dev";
+// Where the local Workers find each other, for the Service Binding between them.
+const REGISTRY_DIR_STRING = mkdtempSync(join(tmpdir(), "worker-registry-"));
+let accountWorker;
+let workerDict;
+
+before(async () => {
+  accountWorker = await unstable_startWorker({ config: "test/account_service_stub/wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING } });
+  await accountWorker.ready;
+  workerDict = { [MCP_URL_STRING]: await getStartedWorkerByHost("mcp.theboringcode.dev"), [SITE_URL_STRING]: await getStartedWorkerByHost("theboringcode.dev") };
+});
+after(() => Promise.all([accountWorker, ...Object.values(workerDict ?? {})].map((worker) => worker?.dispose())));
+
+test("an anonymous agent gets the Torah and a review, on the MCP host and through the website's old address", async () => {
+  for (const originString of [MCP_URL_STRING, SITE_URL_STRING]) {
+    const mcpClient = await getConnectedClient(originString, "/mcp");
+    assert.match(await getToolTextString(mcpClient, "get_the_torah", { principle: "Naming" }), /^## Naming/);
+    assert.match(await getToolTextString(mcpClient, "query_the_torah", { query: "ASK { <https://theboringcode.dev/ontology#naming> a ?type }" }), /true/);
+    assert.match(await getToolTextString(mcpClient, "review_code_changes", { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" }), /a\.py:1 .*boolean_name\][\s\S]*free-fallback mode/);
+    await mcpClient.close();
+  }
+});
+
+test("without a token /mcp/account points at its own metadata, which names the website as the sign-in server", async () => {
+  for (const originString of [MCP_URL_STRING, SITE_URL_STRING]) {
+    const response = await workerDict[originString].fetch(`${originString}/mcp/account`, { method: "POST", body: "{}" });
+    const metadataUrlString = `${originString}/.well-known/oauth-protected-resource/mcp/account`;
+    assert.equal(response.status, 401);
+    assert.ok(response.headers.get("www-authenticate").includes(`resource_metadata="${metadataUrlString}"`));
+    const resourceDict = await (await workerDict[originString].fetch(metadataUrlString)).json();
+    assert.deepEqual([resourceDict.resource, resourceDict.authorization_servers], [`${originString}/mcp/account`, [SITE_URL_STRING]]);
+  }
+});
+
+test("a token runs MCP as its account, and only on the host it was issued for", async () => {
+  const mcpClient = await getConnectedClient(MCP_URL_STRING, "/mcp/account", "good-token");
+  assert.match(await getToolTextString(mcpClient, "review_code_changes", { diff: "" }), /stub_user has no Anthropic key saved/);
+  await mcpClient.close();
+  const response = await workerDict[SITE_URL_STRING].fetch(`${SITE_URL_STRING}/mcp/account`, { method: "POST", headers: { Authorization: "Bearer good-token" }, body: "{}" });
+  assert.equal(response.status, 401);
+});
+
+test("/review answers a diff in plain text, / leads to the website, and nothing else is served or indexed", async () => {
+  const getResponse = (pathString, init) => workerDict[MCP_URL_STRING].fetch(`${MCP_URL_STRING}${pathString}`, init);
+  const reviewResponse = await getResponse("/review", { method: "POST", body: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" });
+  assert.match(await reviewResponse.text(), /^- a\.py:1 /m);
+  assert.equal(reviewResponse.headers.get("x-robots-tag"), "noindex, nofollow");
+  const homeResponse = await getResponse("/", { redirect: "manual" });
+  assert.deepEqual([homeResponse.status, homeResponse.headers.get("location")], [302, `${SITE_URL_STRING}/`]);
+  assert.equal((await getResponse("/the_torah.md")).status, 404);
+});
+
+async function getStartedWorkerByHost(hostString) {
+  const worker = await unstable_startWorker({ config: "wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING, origin: { hostname: hostString, secure: true } } });
+  await worker.ready;
+  return worker;
+}
+
+async function getConnectedClient(originString, pathString, tokenString) {
+  const mcpClient = new Client({ name: "test", version: "1.0.0" });
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${originString}${pathString}`), {
+    fetch: (url, init) => workerDict[originString].fetch(url, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), ...(tokenString && { Authorization: `Bearer ${tokenString}` }) } }),
+  }));
+  return mcpClient;
+}
+
+async function getToolTextString(mcpClient, toolString, argumentDict) {
+  return (await mcpClient.callTool({ name: toolString, arguments: argumentDict })).content[0].text;
+}

@@ -8,7 +8,8 @@ test("a visitor with a 40-minute gap has two sessions; reviews count rounds and 
   const testDatabase = new DatabaseSync(":memory:");
   const env = { DB: { prepare: (sqlString) => ({ run: async () => testDatabase.exec(sqlString) }) } };
   const waitPromiseList = [];
-  await getLoggedResponse(new Request("https://theboringcode.dev/mcp", { method: "POST", body: "{}" }), env, { waitUntil: (promise) => waitPromiseList.push(promise) }, async () => new Response("", { headers: { "Content-Type": "text/html" } }))
+  await getLoggedResponse(new Request("https://theboringcode.dev/mcp", { method: "POST", body: "{}" }), env, { waitUntil: (promise) => waitPromiseList.push(promise) }, {
+    getResponse: async () => new Response("", { headers: { "Content-Type": "text/html" } }), getVisitorDict: async () => ({ userIdInteger: null, visitorKeyString: null }) })
     .then((response) => response.text());
   await Promise.all(waitPromiseList);
   const insertStatement = testDatabase.prepare("INSERT INTO session_log (created_at, session_type, visitor_key, mcp_tool, review_finding_count, is_clean_review, is_notrack) VALUES (?, 'mcp', ?, ?, ?, ?, ?)");

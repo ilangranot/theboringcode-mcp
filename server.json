@@ -4,9 +4,15 @@
   "title": "The Boring Code",
   "description": "Rules for boring code (naming, minimal LOC, structure, docs) and a review of every code change.",
   "websiteUrl": "https://theboringcode.dev",
-  "repository": { "url": "https://github.com/ilangranot/theboringcode-dev", "source": "github" },
-  "version": "1.0.0",
+  "repository": {
+    "url": "https://github.com/ilangranot/theboringcode-mcp",
+    "source": "github"
+  },
+  "version": "1.1.0",
   "remotes": [
-    { "type": "streamable-http", "url": "https://theboringcode.dev/mcp" }
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.theboringcode.dev/mcp"
+    }
   ]
 }

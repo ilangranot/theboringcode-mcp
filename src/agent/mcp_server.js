@@ -7,14 +7,13 @@ import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { getDecisionNode, getDecisionTreeList, getNextNode } from "../decisions/decision_walker.js";
 import { getDecidedReplyDict, getRuleCoverageDict, isGraphWalkOn } from "../decisions/graph_agent.js";
 import { getTorahStore } from "../sparql/sparql_endpoint.js";
-import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../account/free_trial.js";
+import { isTrialOverAfterUsage, TRIAL_OVER_NOTE_STRING } from "../trial/free_trial.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getReviewOutcomeDict } from "./review_outcome.js";
 import { getReceivedPromptString } from "../session_log/received_prompt.js";
 import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
-import { getUserAccessTokenString } from "../account/github_app.js";
-import { getJiraIssueString, ISSUE_KEY_REGEX } from "./jira_issue.js";
+import { ISSUE_KEY_REGEX } from "./issue_key.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
 // Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
@@ -38,7 +37,7 @@ const ISSUE_KEY_SCHEMA = z.string().max(40).regex(ISSUE_KEY_REGEX).optional()
  * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account and project, even with ?notrack; the /account chat reads every project; anonymous calls aren't remembered. Every call's message, without its diff or files, is kept 30 days for /decisions.
  *
  * @param {Request} request the HTTP request
- * @param {object} env Worker env with the ASSETS binding, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY
+ * @param {object} env Worker env with the ASSETS and ACCOUNT bindings, AGENT_RATE_LIMITER and, for an anonymous call, ANTHROPIC_API_KEY
  * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}|null} [accountDict] the signed-in account; null or omit for anonymous
  * @param {object} [sessionDict] the session's log entry, which gets the caller, outcome and Anthropic usage
  * @returns {Promise<Response>} the MCP response
@@ -144,7 +143,7 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
   }
   const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(env, callerDict.memoryUserIdInteger, projectString) : "";
   const jiraIssueString = issueKeyString && callerDict.memoryUserIdInteger
-    ? await getJiraIssueString(env, callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
+    ? await env.ACCOUNT.getJiraIssueString(callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
   const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
     const replyDict = await getDecidedReplyDict(env, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString },
@@ -210,7 +209,7 @@ async function getPullRequestDictWithConnectedFallback(env, callerDict, pullRequ
   } catch {
     if (!callerDict.userIdInteger) throw new Error(UNCONNECTED_MESSAGE_STRING);
   }
-  const userAccessTokenString = await getUserAccessTokenString(env, callerDict.userIdInteger);
+  const userAccessTokenString = await env.ACCOUNT.getGithubAccessTokenString(callerDict.userIdInteger);
   if (!userAccessTokenString) throw new Error(UNCONNECTED_MESSAGE_STRING);
   try {
     return await getPullRequestDict(pullRequestUrlString, userAccessTokenString);

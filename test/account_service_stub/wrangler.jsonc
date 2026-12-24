@@ -1,0 +1,2 @@
+// Stands in for the website's Worker, so the tests cross a real Service Binding.
+{ "name": "theboringcode-dev", "main": "index.js", "compatibility_date": "2026-12-01" }

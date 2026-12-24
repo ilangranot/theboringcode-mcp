@@ -1,0 +1,27 @@
+{
+  "name": "theboringcode-mcp",
+  "version": "1.0.0",
+  "description": "The Boring Code's MCP server: the Torah as tools, and a review of every code change on a decision graph.",
+  "type": "module",
+  "license": "BUSL-1.1",
+  "repository": "github:ilangranot/theboringcode-mcp",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test --experimental-test-module-mocks --test-concurrency=1 --test-force-exit --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-exclude='node_modules/**' 'test/*.test.mjs'",
+    "deploy": "node scripts/build.mjs && wrangler deploy",
+    "eval:graph": "node --experimental-test-module-mocks evals/graph_walk/run_eval.mjs",
+    "eval:questions": "node --experimental-test-module-mocks evals/graph_walk/run_question_eval.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "@cloudflare/workers-oauth-provider": "^1.5.0",
+    "@modelcontextprotocol/server": "^2.5.0",
+    "oxigraph": "^0.5.14",
+    "rdf-validate-shacl": "^0.7.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.5.0",
+    "wrangler": "^4.173.1"
+  }
+}

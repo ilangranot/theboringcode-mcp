@@ -19,14 +19,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-  # After the tests pass, every update deploys itself: develop to staging.theboringcode.dev, main to theboringcode.dev.
+  # After the tests pass, every update deploys itself: develop to mcp-staging.theboringcode.dev, main to mcp.theboringcode.dev.
   deploy:
     needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
-      url: ${{ github.ref_name == 'main' && 'https://theboringcode.dev' || 'https://staging.theboringcode.dev' }}
+      url: ${{ github.ref_name == 'main' && 'https://mcp.theboringcode.dev/mcp' || 'https://mcp-staging.theboringcode.dev/mcp' }}
     concurrency: deploy-${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7.0.1

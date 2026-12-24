@@ -1,5 +1,5 @@
 // theboringcode.dev's own agent: Claude, briefed with the Torah, talks to the customer's coding agent.
-// Agent mode runs only when ANTHROPIC_API_KEY is set (a Cloudflare secret); without it callers use free-fallback mode (the deterministic review).
+// Agent mode needs an Anthropic key; without one callers use free-fallback mode (the deterministic review).
 import { getClaudeAnswerDict, getRequestContentDict } from "./agent_request.js";
 import { getTorahMarkdownString } from "./torah_source.js";
 
@@ -27,11 +27,11 @@ The Torah:
 /**
  * Asks theboringcode.dev's agent about a message and/or a diff and the whole files it changes, with the deterministic findings attached.
  *
- * @param {object} env Worker env with ASSETS and ANTHROPIC_API_KEY
+ * @param {object} env Worker env with ASSETS
  * @param {object} requestDict what to ask, by name:
  * @param {string} requestDict.messageString what the customer's agent says or asks; may be empty
  * @param {string} [requestDict.diffString] a unified diff of its changes; empty by default
- * @param {string} [requestDict.apiKeyString] the Anthropic key to use: a customer's own, or by default ours
+ * @param {string|null} requestDict.apiKeyString the Anthropic key to use: a customer's own, or ours
  * @param {Array<{role: string, content: string}>} [requestDict.historyMessageList] earlier turns of the conversation, oldest first
  * @param {string} [requestDict.effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
  * @param {Array<{pathString: string, contentString: string}>} [requestDict.fileDictList] the whole files the diff changes, and any others the agent asked for
@@ -40,7 +40,7 @@ The Torah:
  * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message, diff and files together exceed 600,000 characters
  */
-export async function getAgentReplyDict(env, { messageString, diffString = "", apiKeyString = env.ANTHROPIC_API_KEY, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
+export async function getAgentReplyDict(env, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
   const { contentString, findingString } = getRequestContentDict({ messageString, diffString, fileDictList, memoryString, jiraIssueString });
   const { textString, stopReasonString, usage } = await getClaudeAnswerDict({ apiKeyString, effortString,

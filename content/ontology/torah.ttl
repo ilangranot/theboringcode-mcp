@@ -425,28 +425,34 @@ t:more_functions_more_files a t:Rule ;
   t:order 2 ;
   t:text "Prefer more functions and more files over longer ones: one job per function, one concern per file. Minimal LOC cuts fluff, never a well-named function." .
 
+t:refactor_when_too_large a t:Rule ;
+  rdfs:label "Refactor when it gets too large" ;
+  t:partOf t:self_explanatory ;
+  t:order 3 ;
+  t:text "When code gets too large, break it up: that is refactoring. A function, file, class, module or repo that keeps growing becomes unmaintainable, so split it by concern, without changing what it does, before you add more." .
+
 t:name_says_everything a t:Rule ;
   rdfs:label "Get or set, never both" ;
   t:partOf t:self_explanatory ;
-  t:order 3 ;
+  t:order 4 ;
   t:text "A function's name says everything it does, in simple words. It gets or it sets, never both at the same time: one that changes something doesn't also return an answer." .
 
 t:polymorphism_over_branching a t:Rule ;
   rdfs:label "OOP and polymorphism" ;
   t:partOf t:self_explanatory ;
-  t:order 4 ;
+  t:order 5 ;
   t:text "Use the object-oriented tools your language has: classes, interfaces, polymorphism. When behavior depends on a type, each type gets its own class with the same method, instead of the same `if` or `switch` in many places." .
 
 t:language_creators_way a t:Rule ;
   rdfs:label "The language creators' way" ;
   t:partOf t:self_explanatory ;
-  t:order 5 ;
+  t:order 6 ;
   t:text "Write each language the way its creators recommend: their docs, style guide and standard library (PEP 8 for Python, Effective Go for Go), not the most common code out there, which is low quality." .
 
 t:self_explanatory_example a t:Example ;
   rdfs:label "Self-explanatory example (Java)" ;
   t:partOf t:self_explanatory ;
-  t:order 6 ;
+  t:order 7 ;
   t:language "java" ;
   t:code """public interface Discount {
     /**

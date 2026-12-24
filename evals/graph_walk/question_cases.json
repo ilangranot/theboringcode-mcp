@@ -112,6 +112,13 @@
     "isGapExpected": false
   },
   {
+    "idString": "grown_too_large",
+    "messageString": "Our orders module keeps growing and nobody wants to touch it anymore. Should we keep adding to it?",
+    "patternString": "(refactor|split|break)",
+    "leafIdString": "refactor_when_too_large",
+    "isGapExpected": false
+  },
+  {
     "idString": "weather",
     "messageString": "What's the weather in Paris?",
     "patternString": "\\b(only|can't|don't|not)\\b",

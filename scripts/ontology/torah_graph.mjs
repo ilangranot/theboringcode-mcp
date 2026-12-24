@@ -1,9 +1,11 @@
 // The Torah as a graph: loads content/ontology/*.ttl, validates it with SHACL, renders its Markdown.
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import oxigraph from "oxigraph";
 import SHACLValidator from "rdf-validate-shacl";
 
-const ONTOLOGY_DIR_STRING = "content/ontology";
+/** Where the graph's Turtle files are. */
+export const ONTOLOGY_DIR_STRING = join(import.meta.dirname, "../../content/ontology");
 const PREFIX_STRING = "PREFIX t: <https://theboringcode.dev/ontology#>\n";
 const ONTOLOGY_NAMESPACE_STRING = "https://theboringcode.dev/ontology#";
 

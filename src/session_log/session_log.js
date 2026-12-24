@@ -2,13 +2,11 @@
 // what it called, tokens, time and outcome (IP, user agent and location included). Never the code or files sent, or answers: no request or response bodies,
 // query strings or cookie values are stored. The message a review, a question or a chat came with is kept apart, for 30 days (src/session_log/received_prompt.js).
 // From an MCP body, only the method, tool name, client info and protocol version are read. Web pages are page_view rows; static files (CSS, images, scripts) aren't logged.
-// Each row has a visitor_key (src/session_log/visitor_key.js) and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
+// Each row has a visitor_key, which the caller gives, and, for a review, only its outcome: finding count, clean or not, pull request or not, and the path walked on the decision graph (decision ids and answer keys only). The view visitor_session groups a visitor's rows into sessions.
 // Each row also goes to Grafana as one STATS_ANALYTICS data point (src/stats/request_stats.js).
-import { getTokenHashString } from "../account/account_crypto.js";
 import { isNotrackRequest } from "../tracking/notrack.js";
 import { addRequestDataPoint } from "../stats/request_stats.js";
 import { addReceivedPromptRow } from "./received_prompt.js";
-import { getVisitorKeyString } from "./visitor_key.js";
 
 const SESSION_TYPE_BY_PATH_DICT = { "/mcp": "mcp", "/mcp/account": "mcp_account", "/review": "review", "/sparql": "sparql", "/authorize": "oauth_authorize", "/oauth/token": "oauth_token", "/oauth/register": "oauth_register" };
 const AGENT_FETCH_CONTENT_TYPE_REGEX = /^text\/(markdown|plain|turtle)/;
@@ -16,7 +14,6 @@ const HTML_CONTENT_TYPE_REGEX = /^text\/html/;
 const CLIENT_INFO_META_KEY_STRING = "io.modelcontextprotocol/clientInfo";
 const PROTOCOL_VERSION_META_KEY_STRING = "io.modelcontextprotocol/protocolVersion";
 const DAY_MILLISECOND_INTEGER = 86400000;
-const SESSION_COOKIE_TOKEN_REGEX = /(?:^|[;,]\s*)tbc_session=([\w.%-]+)/;
 const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, session_type TEXT NOT NULL, http_method TEXT, path TEXT, "
   + "status INTEGER, duration_ms INTEGER, mcp_method TEXT, mcp_tool TEXT, mcp_client_name TEXT, mcp_client_version TEXT, mcp_protocol_version TEXT, mcp_session_id TEXT, "
   + "user_id INTEGER, oauth_client_id TEXT, caller TEXT, outcome TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, "
@@ -49,13 +46,15 @@ let schemaPromise;
  *
  * @param {Request} request the HTTP request
  * @param {object} env Worker env with DB and STATS_ANALYTICS
- * @param {ExecutionContext} ctx the request's context: waitUntil for the write; props (signed-in MCP user) and auth (OAuth client) as the OAuth provider sets them;
+ * @param {ExecutionContext} ctx the request's context: waitUntil for the write; auth (OAuth client) as the resource server sets it;
  *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage and the prompt to keep;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
- * @param {() => Promise<Response>} getResponse answers the request
+ * @param {object} handlerDict the caller's part, by name:
+ * @param {() => Promise<Response>} handlerDict.getResponse answers the request
+ * @param {(response: Response) => Promise<{userIdInteger: number|null, visitorKeyString: string|null}>} handlerDict.getVisitorDict says who called: the signed-in user, and the key that groups the visitor's rows
  * @returns {Promise<Response>} the same response, its body passed through
  */
-export async function getLoggedResponse(request, env, ctx, getResponse) {
+export async function getLoggedResponse(request, env, ctx, { getResponse, getVisitorDict }) {
   const startMillisecondInteger = Date.now();
   const sessionDict = { isNotrack: isNotrackRequest(request) };
   ctx.sessionDict = sessionDict;
@@ -66,8 +65,7 @@ export async function getLoggedResponse(request, env, ctx, getResponse) {
   const addSessionRowForResponse = async () => {
     try {
       const mcpDict = await mcpDictPromise;
-      const userIdInteger = await getUserIdIntegerFrom(env, request, response, ctx);
-      const visitorKeyString = await getVisitorKeyString(env, request, userIdInteger);
+      const { userIdInteger, visitorKeyString } = await getVisitorDict(response);
       addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString,
         reviewFindingCountInteger: sessionDict.reviewFindingCountInteger, isCleanReview: sessionDict.isCleanReview });
       if (!env.DB) return;
@@ -150,19 +148,6 @@ function getSessionTypeString(url, response) {
   const contentTypeString = response.headers.get("content-type") || "";
   if (HTML_CONTENT_TYPE_REGEX.test(contentTypeString)) return "page_view";
   return AGENT_FETCH_CONTENT_TYPE_REGEX.test(contentTypeString) ? "agent_fetch" : null;
-}
-
-async function getUserIdIntegerFrom(env, request, response, ctx) {
-  return ctx.props?.userIdInteger
-    ?? await getUserIdIntegerByCookieString(env, request.headers.get("cookie"))
-    ?? await getUserIdIntegerByCookieString(env, response.headers.get("set-cookie"));
-}
-
-async function getUserIdIntegerByCookieString(env, cookieString) {
-  const tokenString = (cookieString || "").match(SESSION_COOKIE_TOKEN_REGEX)?.[1];
-  if (!tokenString || !env.DB) return null;
-  const sessionRow = await env.DB.prepare("SELECT user_id FROM sessions WHERE token_hash = ?").bind(await getTokenHashString(tokenString)).first().catch(() => null);
-  return sessionRow?.user_id ?? null;
 }
 
 async function addSessionRow(env, request, response, { sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString, oauthClientIdString }) {

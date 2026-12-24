@@ -1,16 +1,9 @@
 node_modules
 .wrangler/
 .DS_Store
-# build output (npm run build)
-public/index.html
-public/*.md
-public/llms.txt
-public/llms-full.txt
 .idea/
 *.swp
-# agent eval runs (npm run eval)
+# build output (npm run build)
+public/
+# eval runs
 evals/*/runs/
-__pycache__/
-public/the_torah/
-public/ontology/
-public/vendor/

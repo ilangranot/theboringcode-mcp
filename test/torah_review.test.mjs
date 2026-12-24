@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getReviewFindingList, getReviewReportString } from "../src/agent/torah_review.js";
-import { getWalkList } from "../public/decision_stats.mjs";
 import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
 import { getDecisionTreeList, getWalkDict } from "../src/decisions/decision_walker.js";
 
@@ -69,9 +68,10 @@ test("every finding's path is a real walk on the decision graph", async () => {
   const findingList = getReviewFindingList(getNewFileDiffString("invoices.py", ["def _get_row_list(name: str):", "    \"\"\"Private docs.\"\"\"", "    rows = []", "    paid = False", "    by_id = {}", "    title = \"x\"", "def get_report_string():", "    return title"]));
   assert.equal(new Set(findingList.map(({ pathString }) => pathString)).size, 6);
   findingList.forEach(({ pathString }) => {
-    const [{ treeIdString, stepList }] = getWalkList(pathString);
+    const [treeIdString, stepPathString] = pathString.split(": ");
+    const stepList = stepPathString.split(" > ").slice(0, -1).map((stepString) => stepString.split("="));
     const treeDict = treeDictList.find(({ idString }) => idString === treeIdString);
-    assert.equal(getWalkDict(torahStore, treeDict, stepList.map(({ decisionIdString, answerKeyString }) => ({ decisionString: decisionIdString, answerString: answerKeyString }))).pathString, pathString);
+    assert.equal(getWalkDict(torahStore, treeDict, stepList.map(([decisionString, answerString]) => ({ decisionString, answerString }))).pathString, pathString);
   });
 });
 

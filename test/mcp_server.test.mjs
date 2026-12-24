@@ -6,7 +6,6 @@ import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 // The real regex, from a copy of the module the mock below does not replace.
 const { PULL_REQUEST_URL_REGEX } = await import("../src/agent/github_pull_request.js?unmocked");
-const { ISSUE_KEY_REGEX } = await import("../src/agent/jira_issue.js?unmocked");
 let agentCallDict;
 let agentMessageString;
 let agentMemoryString;
@@ -22,13 +21,13 @@ mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKE
   return { replyString: "Reviewed.", usage: {} };
 } } });
 // Only user 7 has connected Jira.
-mock.module("../src/agent/jira_issue.js", { namedExports: { ISSUE_KEY_REGEX, getJiraIssueString: async (env, userIdInteger, issueKeyString) => {
+const getJiraIssueString = async (userIdInteger, issueKeyString) => {
   jiraLookupList.push([userIdInteger, issueKeyString]);
   return userIdInteger === 7 && issueKeyString !== "IC-404" ? `${issueKeyString}: the story` : "";
-} } });
+};
 let tokenStringList = [];
 // Only user 1 has a GitHub token (user 2 has none).
-mock.module("../src/account/github_app.js", { namedExports: { getUserAccessTokenString: async (env, userIdInteger) => { if (userIdInteger === 3) throw new Error("GitHub could not refresh your token right now; try again."); return userIdInteger === 1 ? "ghu_for_1" : null; } } });
+const getGithubAccessTokenString = async (userIdInteger) => { if (userIdInteger === 3) throw new Error("GitHub could not refresh your token right now; try again."); return userIdInteger === 1 ? "ghu_for_1" : null; };
 mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUEST_URL_REGEX, getPullRequestDict: async (pullRequestUrlString, tokenString) => {
   tokenStringList.push(tokenString);
   if (pullRequestUrlString.endsWith("/pull/404")) throw new Error("The pull request could not be read");
@@ -39,7 +38,7 @@ const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 
 const { testDatabase, DB } = getSqliteD1Dict();
 const getAccountDict = (userIdInteger) => ({ userIdInteger, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null });
-const env = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB };
+const env = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB, ACCOUNT: { getGithubAccessTokenString, getJiraIssueString } };
 
 async function getConnectedClient(accountDict = null) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });

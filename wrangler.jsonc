@@ -1,0 +1,36 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "theboringcode-mcp",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  // The Torah's files, for the Worker only: no path serves them
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "workers_dev": false,
+  // GRAPH_WALK "on": every review and answer walks the decision graph (docs/decision_graph.md); "off" answers from the whole Torah instead
+  "vars": { "GRAPH_WALK": "on", "MCP_ORIGIN": "https://mcp.theboringcode.dev", "SITE_ORIGIN": "https://theboringcode.dev" },
+  // No secrets here: accounts, keys and sign-in are the website's, behind its AccountService
+  "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev", "entrypoint": "AccountService" }],
+  // Shared with the website, whose /decisions, /account and dashboard read what is logged here
+  "d1_databases": [{ "binding": "DB", "database_name": "theboringcode-dev", "database_id": "ecf46ac4-91be-41fd-902b-d95ee6e221f4" }],
+  "analytics_engine_datasets": [
+    { "binding": "AGENT_ANALYTICS", "dataset": "theboringcode_agent" },
+    { "binding": "STATS_ANALYTICS", "dataset": "theboringcode_agent_stats" }
+  ],
+  // The agent on our key: 20 calls per minute per IP
+  "ratelimits": [{ "name": "AGENT_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
+  "routes": [{ "pattern": "mcp.theboringcode.dev", "custom_domain": true }],
+  "env": {
+    // Every merge to develop lands here first, next to staging.theboringcode.dev and its database
+    "staging": {
+      "vars": { "GRAPH_WALK": "on", "MCP_ORIGIN": "https://mcp-staging.theboringcode.dev", "SITE_ORIGIN": "https://staging.theboringcode.dev" },
+      "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev-staging", "entrypoint": "AccountService" }],
+      "d1_databases": [{ "binding": "DB", "database_name": "theboringcode-dev-staging", "database_id": "19d414b6-1fee-44bf-b9f0-501316d54492" }],
+      "analytics_engine_datasets": [
+        { "binding": "AGENT_ANALYTICS", "dataset": "theboringcode_agent_staging" },
+        { "binding": "STATS_ANALYTICS", "dataset": "theboringcode_agent_staging_stats" }
+      ],
+      "ratelimits": [{ "name": "AGENT_RATE_LIMITER", "namespace_id": "2001", "simple": { "limit": 20, "period": 60 } }],
+      "routes": [{ "pattern": "mcp-staging.theboringcode.dev", "custom_domain": true }]
+    }
+  }
+}
