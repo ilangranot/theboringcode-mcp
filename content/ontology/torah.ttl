@@ -116,13 +116,19 @@ t:naming_example a t:Example ;
   t:language "java" ;
   t:code """String customerIdString = httpServletRequest.getParameter(\"customerId\");
 List<Invoice> unpaidInvoiceList = getUnpaidInvoiceListByCustomerId(customerIdString);
-boolean isOverdue = invoice.getDueDate().isBefore(today);""" .
+boolean isInvoiceOverdue = unpaidInvoice.getDueDate().isBefore(todayLocalDate);""" .
 
 t:long_names_are_fine a t:Statement ;
   rdfs:label "Long names are fine" ;
   t:partOf t:naming ;
   t:order 10 ;
   t:text "Long naming is NOT a problem. Missing data type, logic and sense IS a problem." .
+
+t:no_short_names a t:Rule ;
+  rdfs:label "No short names" ;
+  t:partOf t:naming ;
+  t:order 11 ;
+  t:text "NO SHORT NAMES. A name includes everything it can: which one it is, what it holds and its data type. Not `url` but `requestUrl`, not `response` but `resultResponse`, not `ctx` but `executionContext`. One word is never enough, and neither is an abbreviation." .
 
 t:minimal_loc a t:Principle ;
   t:order 2 ;

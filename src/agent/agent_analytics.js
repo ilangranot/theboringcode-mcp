@@ -7,15 +7,15 @@
 /**
  * Adds one interaction to the AGENT_ANALYTICS dataset (nothing where the binding is absent, e.g. local tests), and its caller, outcome and usage to the session's log.
  *
- * @param {object} env Worker env with the AGENT_ANALYTICS binding
+ * @param {object} workerEnvironment Worker env with the AGENT_ANALYTICS binding
  * @param {{surfaceString: string, toolString: string, callerString: string, outcomeString: string, usage?: object, coverageString?: string, startMillisecondInteger: number, sessionDict?: object}} interactionDict what happened,
  *   the Anthropic usage if the agent answered, when it started, and the session's log entry to fill in (its isNotrack marks our own calls)
  */
-export function addInteractionDataPoint(env, { surfaceString, toolString, callerString, outcomeString, usage = {}, coverageString = "", startMillisecondInteger, sessionDict = {} }) {
-  Object.assign(sessionDict, { callerString, outcomeString, usage, coverageString });
-  env.AGENT_ANALYTICS?.writeDataPoint({
+export function addInteractionDataPoint(workerEnvironment, { surfaceString, toolString, callerString, outcomeString, usage: claudeUsageDict = {}, coverageString = "", startMillisecondInteger, sessionDict = {} }) {
+  Object.assign(sessionDict, { callerString, outcomeString, usage: claudeUsageDict, coverageString });
+  workerEnvironment.AGENT_ANALYTICS?.writeDataPoint({
     indexes: [callerString],
     blobs: [surfaceString, toolString, callerString, outcomeString, sessionDict.isNotrack ? "notrack" : "tracked", coverageString],
-    doubles: [usage.input_tokens || 0, usage.output_tokens || 0, usage.cache_read_input_tokens || 0, usage.cache_creation_input_tokens || 0, Date.now() - startMillisecondInteger],
+    doubles: [claudeUsageDict.input_tokens || 0, claudeUsageDict.output_tokens || 0, claudeUsageDict.cache_read_input_tokens || 0, claudeUsageDict.cache_creation_input_tokens || 0, Date.now() - startMillisecondInteger],
   });
 }

@@ -29,7 +29,7 @@ test("every rule and statement of the Torah answers some question", () => {
     nodeDict.answerDictList?.forEach(({ keyString }) => addReachableIds(getNextNode(torahStore, nodeDict.idString, keyString)));
   };
   addReachableIds(getDecisionNode(torahStore, "what_is_asked"));
-  const ruleIdList = torahStore.query("PREFIX t: <https://theboringcode.dev/ontology#> SELECT ?rule WHERE { VALUES ?type { t:Rule t:Statement } ?rule a ?type }").map((binding) => binding.get("rule").value.split("#")[1]);
+  const ruleIdList = torahStore.query("PREFIX t: <https://theboringcode.dev/ontology#> SELECT ?rule WHERE { VALUES ?type { t:Rule t:Statement } ?rule a ?type }").map((queryResultBinding) => queryResultBinding.get("rule").value.split("#")[1]);
   assert.ok(ruleIdList.length > 30);
   assert.deepEqual(ruleIdList.filter((ruleIdString) => !reachableIdList.includes(ruleIdString)), []);
 });

@@ -18,7 +18,7 @@ const getWalk = (treeString, stepString, locationString = "", noteString = "") =
 const CLEAN_WALK_LIST = [getWalk("context_tree", "is_more_context_needed=no"), getWalk("naming_tree", "are_names_added=no"), getWalk("minimal_loc_tree", "is_code_needless=no is_change_unrelated=no"),
   getWalk("structure_tree", "is_logic_added=no"), getWalk("docs_tree", "is_doc_wrong=no"), getWalk("standards_tree", "is_pipeline_changed=no is_below_best_practice=no"),
   getWalk("self_explanatory_tree", "is_code_unclear=no"), getWalk("story_tree", "is_story_given=no"), getWalk("decline_tree", "is_finding_declined=no"), getWalk("completion_tree", "is_step_left=no")];
-const getWalkListWith = (walk) => [...CLEAN_WALK_LIST.filter(({ treeString }) => treeString !== walk.treeString), walk];
+const getWalkListWith = (treeWalkDict) => [...CLEAN_WALK_LIST.filter(({ treeString }) => treeString !== treeWalkDict.treeString), treeWalkDict];
 
 test("a covered review is written from the leaves: file:line, the fix, the rule and the path; the request has the trees, not the Torah", async () => {
   const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=yes is_type_missing=yes which_name=list", "a.py:3", "Rename rows to row_list.")) }]);
@@ -66,13 +66,13 @@ test("a refused walk is tried once more, with the reason, and both calls' tokens
 });
 
 test("a walk that leaves the graph twice gives no answer, never one from outside the graph", async () => {
-  for (const [answer, gapRegex, stopReasonString] of [
+  for (const [modelAnswer, gapRegex, stopReasonString] of [
     [{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=no is_type_missing=yes")) }, /^no valid walk: naming_tree/],
     [{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST.slice(1) }, /^no valid walk: context_tree was not walked/],
     ["{", /^no valid walk: the answer stopped early \(max_tokens\)/, "max_tokens"],
     ["my secret code", /^no valid walk: the answer is not JSON\.$/],
   ]) {
-    const requestBodyDictList = setClaudeAnswerList([answer, answer], stopReasonString);
+    const requestBodyDictList = setClaudeAnswerList([modelAnswer, modelAnswer], stopReasonString);
     const replyDict = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
     assert.equal(replyDict.coverageString, "gap");
     assert.match(replyDict.gapStringList[0], gapRegex);
@@ -103,14 +103,14 @@ test("a question is answered in one call, with the rule and path below the answe
 
 test("a topic without a rule is answered from best practice, flagged, and logged by its topic", async () => {
   const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: ["choosing a database index type"], walkList: [BEST_PRACTICE_WALK], answerString: "Use GiST." }]);
-  const env = { GRAPH_WALK: "on", DB: getSqliteD1Dict().DB };
+  const testWorkerEnvironment = { GRAPH_WALK: "on", DB: getSqliteD1Dict().DB };
   const sessionDict = {};
-  const replyDict = await getDecidedReplyDict(env, "talk_to_theboringcode", QUESTION_DICT, { userIdInteger: 7, sessionDict });
+  const replyDict = await getDecidedReplyDict(testWorkerEnvironment, "talk_to_theboringcode", QUESTION_DICT, { userIdInteger: 7, sessionDict });
   assert.match(replyDict.replyString, /^Use GiST\.\n\n\(the Torah has no rule for this yet: answered from best practice\)/);
   assert.equal(replyDict.coverageString, "gap");
   assert.equal(requestBodyDictList.length, 1);
   assert.equal(sessionDict.decisionPathString, "question_tree: what_is_asked=other_engineering > best_practice");
-  const { results: gapRowList } = await env.DB.prepare("SELECT tool, decision, user_id FROM decision_gap").all();
+  const { results: gapRowList } = await testWorkerEnvironment.DB.prepare("SELECT tool, decision, user_id FROM decision_gap").all();
   assert.deepEqual(gapRowList.map((gapRow) => ({ ...gapRow })), [{ tool: "talk_to_theboringcode", decision: "choosing a database index type", user_id: 7 }]);
 });
 
@@ -130,11 +130,11 @@ test("with GRAPH_WALK off the whole Torah answers and nothing is logged on the s
 
 function setClaudeAnswerList(answerList, stopReasonString = "end_turn") {
   const requestBodyDictList = [];
-  globalThis.fetch = async (input, init) => {
-    const answer = answerList[requestBodyDictList.length];
-    requestBodyDictList.push(JSON.parse(init?.body ?? await input.text()));
+  globalThis.fetch = async (requestInput, requestOptionsDict) => {
+    const modelAnswer = answerList[requestBodyDictList.length];
+    requestBodyDictList.push(JSON.parse(requestOptionsDict?.body ?? await requestInput.text()));
     return new Response(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: "claude-opus-5-5", stop_reason: stopReasonString,
-      content: [{ type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }], usage: { input_tokens: 10, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
+      content: [{ type: "text", text: typeof modelAnswer === "string" ? modelAnswer : JSON.stringify(modelAnswer) }], usage: { input_tokens: 10, output_tokens: 1 } }), { headers: { "Content-Type": "application/json" } });
   };
   return requestBodyDictList;
 }

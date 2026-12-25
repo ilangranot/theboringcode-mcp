@@ -42,47 +42,47 @@ The review:
 /**
  * Tells whether calls are answered from the decision graph.
  *
- * @param {object} env Worker env with GRAPH_WALK
+ * @param {object} workerEnvironment Worker env with GRAPH_WALK
  * @returns {boolean} true when GRAPH_WALK is "on"
  */
-export function isGraphWalkOn(env) {
-  return env.GRAPH_WALK === "on";
+export function isGraphWalkOn(workerEnvironment) {
+  return workerEnvironment.GRAPH_WALK === "on";
 }
 
 /**
  * Answers a call the way GRAPH_WALK says: from the decision graph, with the path put on the session's log entry and the gaps logged, or from the whole Torah.
  *
- * @param {object} env Worker env with ASSETS, DB and GRAPH_WALK
+ * @param {object} workerEnvironment Worker env with ASSETS, DB and GRAPH_WALK
  * @param {string} toolString whose trees to walk: "review_code_changes", or "talk_to_theboringcode" for any question
  * @param {object} requestDict what to ask, as getAgentReplyDict takes it
  * @param {{userIdInteger: number|null, sessionDict: object|undefined}} callerDict the signed-in user if any, and the session's log entry
  * @returns {Promise<object|null>} the reply, as getGraphReplyDict or getAgentReplyDict returns it; its replyString is "" when no walk stayed on the graph
  * @throws {Error} if the request is too long or Claude can't be reached
  */
-export async function getDecidedReplyDict(env, toolString, requestDict, { userIdInteger, sessionDict = {} }) {
-  if (!isGraphWalkOn(env)) return getAgentReplyDict(env, requestDict);
-  const replyDict = await getGraphReplyDict(env, toolString, requestDict);
+export async function getDecidedReplyDict(workerEnvironment, toolString, requestDict, { userIdInteger, sessionDict = {} }) {
+  if (!isGraphWalkOn(workerEnvironment)) return getAgentReplyDict(workerEnvironment, requestDict);
+  const replyDict = await getGraphReplyDict(workerEnvironment, toolString, requestDict);
   sessionDict.decisionPathString = replyDict.decisionPathString;
-  await addDecisionGapRowList(env, { toolString, gapStringList: replyDict.gapStringList, userIdInteger, isNotrack: sessionDict.isNotrack }).catch(() => {});
+  await addDecisionGapRowList(workerEnvironment, { toolString, gapStringList: replyDict.gapStringList, userIdInteger, isNotrack: sessionDict.isNotrack }).catch(() => {});
   return replyDict;
 }
 
 /**
  * Gets what to log for a review that only the deterministic rules decided: the findings' own paths.
  *
- * @param {object} env Worker env with GRAPH_WALK
+ * @param {object} workerEnvironment Worker env with GRAPH_WALK
  * @param {Array<{pathString: string}>} findingList the findings, from getReviewFindingList
  * @returns {{coverageString: string, decisionPathString: string}} "rules" and one line per finding; both "" while GRAPH_WALK is off
  */
-export function getRuleCoverageDict(env, findingList) {
-  if (!isGraphWalkOn(env)) return { coverageString: "", decisionPathString: "" };
+export function getRuleCoverageDict(workerEnvironment, findingList) {
+  if (!isGraphWalkOn(workerEnvironment)) return { coverageString: "", decisionPathString: "" };
   return { coverageString: "rules", decisionPathString: findingList.map(({ pathString }) => pathString).join("\n") };
 }
 
 /**
  * Answers a call from the decision graph. A question with a diff walks the review's trees too.
  *
- * @param {object} env Worker env with ASSETS
+ * @param {object} workerEnvironment Worker env with ASSETS
  * @param {string} toolString whose trees to walk: "review_code_changes" or "talk_to_theboringcode"
  * @param {object} requestDict what to ask, as getAgentReplyDict takes it, apiKeyString included
  * @returns {Promise<{replyString: string, usage: object, coverageString: string, decisionPathString: string, gapStringList: string[]}>} the reply and its token usage;
@@ -90,8 +90,8 @@ export function getRuleCoverageDict(env, findingList) {
  *   When no walk stayed on the graph, replyString and decisionPathString are "" and gapStringList says why
  * @throws {Error} if the request is too long or Claude can't be reached
  */
-export async function getGraphReplyDict(env, toolString, requestDict) {
-  const torahStore = await getTorahStore(env);
+export async function getGraphReplyDict(workerEnvironment, toolString, requestDict) {
+  const torahStore = await getTorahStore(workerEnvironment);
   const isQuestion = toolString === QUESTION_TOOL_STRING;
   const treeDictList = getDecisionTreeList(torahStore).filter((treeDict) => treeDict.toolString === toolString || (requestDict.diffString && treeDict.toolString === REVIEW_TOOL_STRING));
   const reachableNodeDict = getReachableNodeDict(torahStore, treeDictList);
@@ -101,16 +101,16 @@ export async function getGraphReplyDict(env, toolString, requestDict) {
   const usageList = [];
   let problemString = "";
   for (let tryInteger = 0; tryInteger < MAX_TRY_INTEGER; tryInteger++) {
-    const { textString, stopReasonString, usage } = await getClaudeAnswerDict({ ...claudeRequestDict,
+    const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ ...claudeRequestDict,
       messageList: [...(requestDict.historyMessageList ?? []), { role: "user", content: getContentWithProblemString(contentString, problemString) }] });
-    usageList.push(usage);
+    usageList.push(claudeUsageDict);
     try {
       const { uncoveredDecisionList, walkList, answerString } = getParsedAnswerDict(textString, stopReasonString);
       const walkDictList = getCheckedWalkDictList(torahStore, treeDictList, walkList);
       return { replyString: isQuestion ? getQuestionReplyString(answerString, walkDictList, uncoveredDecisionList) : getReviewString(walkDictList, uncoveredDecisionList), usage: getTotalUsage(usageList),
         coverageString: uncoveredDecisionList.length ? "gap" : "covered", decisionPathString: walkDictList.map(({ pathString }) => pathString).join("\n"), gapStringList: uncoveredDecisionList };
-    } catch (error) {
-      problemString = error.message;
+    } catch (walkError) {
+      problemString = walkError.message;
     }
   }
   return { replyString: "", usage: getTotalUsage(usageList), coverageString: "gap", decisionPathString: "", gapStringList: [`no valid walk: ${problemString}`] };
@@ -131,7 +131,7 @@ function getParsedAnswerDict(textString, stopReasonString) {
 }
 
 function getTotalUsage(usageList) {
-  return Object.fromEntries(USAGE_KEY_LIST.map((keyString) => [keyString, usageList.reduce((sumInteger, usage) => sumInteger + (usage?.[keyString] || 0), 0)]));
+  return Object.fromEntries(USAGE_KEY_LIST.map((keyString) => [keyString, usageList.reduce((sumInteger, claudeUsageDict) => sumInteger + (claudeUsageDict?.[keyString] || 0), 0)]));
 }
 
 function getGraphPromptString(treeDictList, { decisionDictList, leafDictList }) {

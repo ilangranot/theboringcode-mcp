@@ -18,8 +18,8 @@ test("the diff and the whole head files come back; deleted and oversize files ar
     "diff --git a/gone.js b/gone.js\ndeleted file mode 100644\n--- a/gone.js\n+++ /dev/null\n@@ -1 +0,0 @@\n-q",
     "diff --git a/big.js b/big.js\nnew file mode 100644\n--- /dev/null\n+++ b/big.js\n@@ -0,0 +1 @@\n+w",
   ].join("\n") + "\n";
-  globalThis.fetch = async (urlString, init) => {
-    requestList.push({ urlString, headerDict: init.headers });
+  globalThis.fetch = async (urlString, requestOptionsDict) => {
+    requestList.push({ urlString, headerDict: requestOptionsDict.headers });
     if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
     if (urlString.endsWith(".diff")) return new Response(diffString);
     return new Response(urlString.endsWith("big.js") ? "x".repeat(1000001) : `content of ${urlString.split("/").pop()}`);
@@ -85,17 +85,17 @@ test("a non-ASCII path in git's octal escapes is decoded as UTF-8", async () => 
 test("the head SHA comes from git's ls-refs with the right request, and the files are read at that SHA, not at refs/pull", async () => {
   const originalFetch = globalThis.fetch;
   const requestList = [];
-  globalThis.fetch = async (urlString, init) => {
-    requestList.push({ urlString, init });
+  globalThis.fetch = async (urlString, requestOptionsDict) => {
+    requestList.push({ urlString, init: requestOptionsDict });
     if (urlString === LS_REFS_URL_STRING) return new Response(LS_REFS_RESPONSE_STRING);
     return new Response(urlString.endsWith(".diff") ? "+++ b/a.js\n" : "content");
   };
   try {
     await getPullRequestDict(PULL_REQUEST_URL_STRING);
-    const { init } = requestList.find((request) => request.urlString === LS_REFS_URL_STRING);
-    assert.equal(init.method, "POST");
-    assert.deepEqual(init.headers, { "User-Agent": "theboringcode.dev", "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result", "Git-Protocol": "version=2" });
-    assert.equal(init.body, "0014command=ls-refs\n00010021ref-prefix refs/pull/12/head\n0000");
+    const { init: requestOptionsDict } = requestList.find((request) => request.urlString === LS_REFS_URL_STRING);
+    assert.equal(requestOptionsDict.method, "POST");
+    assert.deepEqual(requestOptionsDict.headers, { "User-Agent": "theboringcode.dev", "Content-Type": "application/x-git-upload-pack-request", Accept: "application/x-git-upload-pack-result", "Git-Protocol": "version=2" });
+    assert.equal(requestOptionsDict.body, "0014command=ls-refs\n00010021ref-prefix refs/pull/12/head\n0000");
     assert.ok(requestList.some((request) => request.urlString === `https://raw.githubusercontent.com/octo/repo/${HEAD_SHA_STRING}/a.js`));
     assert.ok(requestList.every((request) => !request.urlString.includes("raw.githubusercontent.com") || !request.urlString.includes("refs/pull")));
   } finally {
@@ -172,11 +172,11 @@ test("a URL that is not a GitHub pull request is rejected before any request", a
 test("with a token the API gives the diff, head.sha, the changed paths (removed files skipped) and the whole files at that sha", async () => {
   const originalFetch = globalThis.fetch;
   const requestList = [];
-  globalThis.fetch = async (urlString, init) => {
-    requestList.push({ urlString, headerDict: init.headers });
+  globalThis.fetch = async (urlString, requestOptionsDict) => {
+    requestList.push({ urlString, headerDict: requestOptionsDict.headers });
     if (urlString.includes("/contents/")) return new Response(urlString.includes("big.js") ? "x".repeat(1000001) : `content of ${decodeURIComponent(urlString.split("/contents/")[1])}`);
     if (urlString.endsWith("/files?per_page=100")) return Response.json([{ filename: "a.js", status: "modified" }, { filename: "gone.js", status: "removed" }, { filename: "dir/my file.js", status: "added" }, { filename: "big.js", status: "added" }]);
-    return init.headers.Accept === "application/vnd.github.diff" ? new Response("the diff") : Response.json({ head: { sha: "abc123" } });
+    return requestOptionsDict.headers.Accept === "application/vnd.github.diff" ? new Response("the diff") : Response.json({ head: { sha: "abc123" } });
   };
   try {
     const pullRequestDict = await getPullRequestDict(PULL_REQUEST_URL_STRING, "ghs_token");
@@ -220,7 +220,7 @@ async function getLaggingPullRequestDict(lsRefsShaList) {
     let isSettled = false;
     const pullRequestPromise = getPullRequestDict(PULL_REQUEST_URL_STRING).finally(() => { isSettled = true; });
     while (!isSettled) {
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolvePromise) => setImmediate(resolvePromise));
       mock.timers.tick(2000);
     }
     return { pullRequestDict: await pullRequestPromise, lsRefsCountInteger };

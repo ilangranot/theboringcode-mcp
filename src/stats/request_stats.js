@@ -9,19 +9,19 @@ const BOT_USER_AGENT_REGEX = /bot|crawl|spider|slurp|preview|fetch|curl|wget|pyt
 /**
  * Adds one request to the STATS_ANALYTICS dataset; does nothing where the binding is absent (local tests).
  *
- * @param {object} env Worker env with the STATS_ANALYTICS binding
+ * @param {object} workerEnvironment Worker env with the STATS_ANALYTICS binding
  * @param {Request} request the request
- * @param {Response} response its response
+ * @param {Response} loggedResponse its response
  * @param {{sessionTypeString: string, isNotrack: boolean, mcpDict: object, visitorKeyString: string|null, reviewFindingCountInteger?: number, isCleanReview?: boolean}} requestDict the session type,
  *   whether the request is ours, the MCP method, tool and client name as session_log read them from the body, the visitor key, and a review's finding count and whether it was clean
  */
-export function addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack, mcpDict, visitorKeyString, reviewFindingCountInteger, isCleanReview }) {
+export function addRequestDataPoint(workerEnvironment, request, loggedResponse, { sessionTypeString, isNotrack, mcpDict, visitorKeyString, reviewFindingCountInteger, isCleanReview }) {
   const pathString = new URL(request.url).pathname;
-  env.STATS_ANALYTICS?.writeDataPoint({
+  workerEnvironment.STATS_ANALYTICS?.writeDataPoint({
     indexes: [pathString.slice(0, INDEX_MAX_BYTE_INTEGER)],
     blobs: [sessionTypeString, pathString, getReferrerHostString(request), request.cf?.country || "", isNotrack ? "notrack" : "tracked", getVisitorTypeString(request),
       mcpDict.mcp_method || "", mcpDict.mcp_tool || "", mcpDict.mcp_client_name || "", visitorKeyString || "", getReviewOutcomeString(reviewFindingCountInteger, isCleanReview)],
-    doubles: [response.status, reviewFindingCountInteger ?? 0],
+    doubles: [loggedResponse.status, reviewFindingCountInteger ?? 0],
   });
 }
 

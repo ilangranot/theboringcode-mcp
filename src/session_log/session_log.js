@@ -53,8 +53,8 @@ let schemaPromise;
  * Gets the response and, for a session, adds its row to session_log and its Grafana data point once the response body has been sent, so streamed MCP answers count in full.
  *
  * @param {Request} request the HTTP request
- * @param {object} env Worker env with DB and STATS_ANALYTICS
- * @param {ExecutionContext} ctx the request's context: waitUntil for the write; auth (OAuth client) as the resource server sets it;
+ * @param {object} workerEnvironment Worker env with DB and STATS_ANALYTICS
+ * @param {ExecutionContext} executionContext the request's context: waitUntil for the write; auth (OAuth client) as the resource server sets it;
  *   gets sessionDict, which says whether the request is ours (isNotrack) and where handlers put the caller, outcome, Anthropic usage, the prompt to keep and its answer;
  *   a handler whose response is fully built sets sessionDict.isLoggedBeforeResponse to have the row written before the response is returned
  * @param {object} handlerDict the caller's part, by name:
@@ -62,55 +62,55 @@ let schemaPromise;
  * @param {(response: Response) => Promise<{userIdInteger: number|null, visitorKeyString: string|null}>} handlerDict.getVisitorDict says who called: the signed-in user, and the key that groups the visitor's rows
  * @returns {Promise<Response>} the same response, its body passed through
  */
-export async function getLoggedResponse(request, env, ctx, { getResponse, getVisitorDict }) {
+export async function getLoggedResponse(request, workerEnvironment, executionContext, { getResponse, getVisitorDict }) {
   const startMillisecondInteger = Date.now();
   const sessionDict = { isNotrack: isNotrackRequest(request) };
-  ctx.sessionDict = sessionDict;
+  executionContext.sessionDict = sessionDict;
   const mcpDictPromise = getMcpDict(request);
-  const response = await getResponse();
-  const sessionTypeString = getSessionTypeString(new URL(request.url), response);
-  if (!sessionTypeString) return response;
+  const loggedResponse = await getResponse();
+  const sessionTypeString = getSessionTypeString(new URL(request.url), loggedResponse);
+  if (!sessionTypeString) return loggedResponse;
   const addSessionRowForResponse = async () => {
     try {
       const mcpDict = await mcpDictPromise;
-      const { userIdInteger, visitorKeyString } = await getVisitorDict(response);
-      addRequestDataPoint(env, request, response, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString,
+      const { userIdInteger, visitorKeyString } = await getVisitorDict(loggedResponse);
+      addRequestDataPoint(workerEnvironment, request, loggedResponse, { sessionTypeString, isNotrack: sessionDict.isNotrack, mcpDict, visitorKeyString,
         reviewFindingCountInteger: sessionDict.reviewFindingCountInteger, isCleanReview: sessionDict.isCleanReview });
-      if (!env.DB) return;
-      await addSessionRow(env, request, response, {
+      if (!workerEnvironment.DB) return;
+      await addSessionRow(workerEnvironment, request, loggedResponse, {
         sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString,
-        oauthClientIdString: ctx.auth?.clientId,
+        oauthClientIdString: executionContext.auth?.clientId,
       });
-    } catch (error) {
-      console.error("session_log:", error.message);
+    } catch (sessionLogError) {
+      console.error("session_log:", sessionLogError.message);
     }
   };
   if (sessionDict.isLoggedBeforeResponse) {
     await addSessionRowForResponse();
-    return response;
+    return loggedResponse;
   }
-  if (!response.body) {
-    ctx.waitUntil(addSessionRowForResponse());
-    return response;
+  if (!loggedResponse.body) {
+    executionContext.waitUntil(addSessionRowForResponse());
+    return loggedResponse;
   }
   const { readable: readableStream, writable: writableStream } = new TransformStream();
-  ctx.waitUntil(response.body.pipeTo(writableStream).catch(() => {
+  executionContext.waitUntil(loggedResponse.body.pipeTo(writableStream).catch(() => {
     sessionDict.outcomeString ??= "stream_error";
   }).then(addSessionRowForResponse));
-  return new Response(readableStream, response);
+  return new Response(readableStream, loggedResponse);
 }
 
 /**
  * Returns an account's use of our agent and its tools over the last days: chat messages and MCP tool calls that went through, with their tokens.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the user's id
  * @param {number} dayInteger how many days back
  * @returns {Promise<Array<{surfaceString: string, callInteger: number, inputTokenInteger: number, outputTokenInteger: number, cacheReadTokenInteger: number, cacheWriteTokenInteger: number, largestCallPromptTokenInteger: number}>>} one row per chat or tool, most used first; largestCallPromptTokenInteger is the whole prompt (input + cache read + cache write) of its biggest call
  */
-export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
-  await getSchemaReadyPromise(env);
-  const { results: usageRowList } = await env.DB.prepare("SELECT CASE WHEN path = '/api/chat' THEN 'chat' ELSE mcp_tool END AS surfaceString, COUNT(*) AS callInteger, "
+export async function getUsageRowListByUserId(workerEnvironment, userIdInteger, dayInteger) {
+  await getSchemaReadyPromise(workerEnvironment);
+  const { results: usageRowList } = await workerEnvironment.DB.prepare("SELECT CASE WHEN path = '/api/chat' THEN 'chat' ELSE mcp_tool END AS surfaceString, COUNT(*) AS callInteger, "
     + "COALESCE(SUM(input_tokens), 0) AS inputTokenInteger, COALESCE(SUM(output_tokens), 0) AS outputTokenInteger, "
     + "COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokenInteger, COALESCE(SUM(cache_write_tokens), 0) AS cacheWriteTokenInteger, "
     + "COALESCE(MAX(COALESCE(input_tokens, 0) + COALESCE(cache_read_tokens, 0) + COALESCE(cache_write_tokens, 0)), 0) AS largestCallPromptTokenInteger FROM session_log "
@@ -122,14 +122,14 @@ export async function getUsageRowListByUserId(env, userIdInteger, dayInteger) {
 /**
  * Makes sure the session_log table, its indexes and the visitor_session view exist, once per Worker instance.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @returns {Promise<void>} resolves when the schema is ready
  * @throws {Error} when D1 refuses a schema statement; the next call tries again
  */
-export function getSchemaReadyPromise(env) {
-  schemaPromise ??= addSchema(env).catch((error) => {
+export function getSchemaReadyPromise(workerEnvironment) {
+  schemaPromise ??= addSchema(workerEnvironment).catch((schemaError) => {
     schemaPromise = null;
-    throw error;
+    throw schemaError;
   });
   return schemaPromise;
 }
@@ -149,21 +149,21 @@ async function getMcpDict(request) {
   };
 }
 
-function getSessionTypeString(url, response) {
-  if (SESSION_TYPE_BY_PATH_DICT[url.pathname]) return SESSION_TYPE_BY_PATH_DICT[url.pathname];
-  if (url.pathname.startsWith("/api/")) return "account_api";
-  if (url.pathname.startsWith("/.well-known/oauth")) return "oauth_discovery";
-  const contentTypeString = response.headers.get("content-type") || "";
+function getSessionTypeString(requestUrl, loggedResponse) {
+  if (SESSION_TYPE_BY_PATH_DICT[requestUrl.pathname]) return SESSION_TYPE_BY_PATH_DICT[requestUrl.pathname];
+  if (requestUrl.pathname.startsWith("/api/")) return "account_api";
+  if (requestUrl.pathname.startsWith("/.well-known/oauth")) return "oauth_discovery";
+  const contentTypeString = loggedResponse.headers.get("content-type") || "";
   if (HTML_CONTENT_TYPE_REGEX.test(contentTypeString)) return "page_view";
   return AGENT_FETCH_CONTENT_TYPE_REGEX.test(contentTypeString) ? "agent_fetch" : null;
 }
 
-async function addSessionRow(env, request, response, { sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString, oauthClientIdString }) {
+async function addSessionRow(workerEnvironment, request, loggedResponse, { sessionTypeString, startMillisecondInteger, sessionDict, mcpDict, userIdInteger, visitorKeyString, oauthClientIdString }) {
   const cfDict = request.cf || {};
   const usageDict = sessionDict.usage || {};
   const rowDict = {
     created_at: new Date(startMillisecondInteger).toISOString(), session_type: sessionTypeString, http_method: request.method, path: new URL(request.url).pathname,
-    status: response.status, duration_ms: Date.now() - startMillisecondInteger, ...mcpDict, mcp_session_id: request.headers.get("mcp-session-id"),
+    status: loggedResponse.status, duration_ms: Date.now() - startMillisecondInteger, ...mcpDict, mcp_session_id: request.headers.get("mcp-session-id"),
     user_id: userIdInteger, oauth_client_id: oauthClientIdString, caller: sessionDict.callerString, outcome: sessionDict.outcomeString,
     input_tokens: usageDict.input_tokens, output_tokens: usageDict.output_tokens, cache_read_tokens: usageDict.cache_read_input_tokens, cache_write_tokens: usageDict.cache_creation_input_tokens,
     ip: request.headers.get("cf-connecting-ip"), user_agent: request.headers.get("user-agent"), accept: request.headers.get("accept"),
@@ -174,28 +174,28 @@ async function addSessionRow(env, request, response, { sessionTypeString, startM
     is_clean_review: getIntegerFromBoolean(sessionDict.isCleanReview), is_pull_request_review: getIntegerFromBoolean(sessionDict.isPullRequestReview),
     graph_coverage: sessionDict.coverageString || null, decision_path: sessionDict.decisionPathString || null,
   };
-  await getSchemaReadyPromise(env);
+  await getSchemaReadyPromise(workerEnvironment);
   const columnStringList = Object.keys(rowDict);
-  const insertResult = await env.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
-    .bind(...Object.values(rowDict).map((value) => value ?? null)).run();
-  if (sessionDict.promptString) await addReceivedPromptRow(env, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString, answerString: sessionDict.answerString });
+  const insertResult = await workerEnvironment.DB.prepare(`INSERT INTO session_log (${columnStringList.join(", ")}) VALUES (${columnStringList.map(() => "?").join(", ")})`)
+    .bind(...Object.values(rowDict).map((columnValue) => columnValue ?? null)).run();
+  if (sessionDict.promptString) await addReceivedPromptRow(workerEnvironment, { sessionLogIdInteger: insertResult.meta.last_row_id, createdAtString: rowDict.created_at, userIdInteger, promptString: sessionDict.promptString, answerString: sessionDict.answerString });
 }
 
 function getIntegerFromBoolean(booleanOrUndefined) {
   return booleanOrUndefined === undefined ? null : Number(booleanOrUndefined);
 }
 
-async function addSchema(env) {
-  await env.DB.prepare(SCHEMA_STATEMENT_STRING).run();
+async function addSchema(workerEnvironment) {
+  await workerEnvironment.DB.prepare(SCHEMA_STATEMENT_STRING).run();
   for (const statementString of SCHEMA_CHANGE_STATEMENT_LIST) {
     try {
-      await env.DB.prepare(statementString).run();
-    } catch (error) {
-      if (!/duplicate column/i.test(error.message)) throw error;
+      await workerEnvironment.DB.prepare(statementString).run();
+    } catch (schemaError) {
+      if (!/duplicate column/i.test(schemaError.message)) throw schemaError;
     }
   }
-  await env.DB.batch(INDEX_STATEMENT_LIST.map((statementString) => env.DB.prepare(statementString)));
-  const viewRow = await env.DB.prepare("SELECT sql AS statementString FROM sqlite_master WHERE type = 'view' AND name = 'visitor_session'").first();
+  await workerEnvironment.DB.batch(INDEX_STATEMENT_LIST.map((statementString) => workerEnvironment.DB.prepare(statementString)));
+  const viewRow = await workerEnvironment.DB.prepare("SELECT sql AS statementString FROM sqlite_master WHERE type = 'view' AND name = 'visitor_session'").first();
   // One batch is one transaction, so nobody reads between the drop and the create.
-  if (viewRow?.statementString !== VISITOR_SESSION_VIEW_STATEMENT_STRING) await env.DB.batch([env.DB.prepare("DROP VIEW IF EXISTS visitor_session"), env.DB.prepare(VISITOR_SESSION_VIEW_STATEMENT_STRING)]);
+  if (viewRow?.statementString !== VISITOR_SESSION_VIEW_STATEMENT_STRING) await workerEnvironment.DB.batch([workerEnvironment.DB.prepare("DROP VIEW IF EXISTS visitor_session"), workerEnvironment.DB.prepare(VISITOR_SESSION_VIEW_STATEMENT_STRING)]);
 }

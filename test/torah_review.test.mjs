@@ -14,7 +14,7 @@ test("Python: badly named list, string, boolean and dict are found with their li
     "    title = f\"{customer_id}\"",
     "    return rows",
   ]));
-  assert.deepEqual(findingList.map((finding) => [finding.lineInteger, finding.ruleString, finding.messageString.split("`")[1]]),
+  assert.deepEqual(findingList.map((reviewFindingDict) => [reviewFindingDict.lineInteger, reviewFindingDict.ruleString, reviewFindingDict.messageString.split("`")[1]]),
     [[1, "naming", "customer_id"], [2, "naming", "rows"], [3, "naming", "paid"], [4, "naming", "by_id"], [5, "naming", "title"]]);
 });
 
@@ -39,20 +39,32 @@ test("Python: a private method before a public one, and docs on a private method
     "def get_report_string():",
     "    return \"\"",
   ]));
-  assert.deepEqual(findingList.map((finding) => [finding.lineInteger, finding.ruleString]), [[1, "docs"], [4, "structure"]]);
+  assert.deepEqual(findingList.map((reviewFindingDict) => [reviewFindingDict.lineInteger, reviewFindingDict.ruleString]), [[1, "docs"], [4, "structure"]]);
 });
 
 test("JavaScript/TypeScript and Java naming are checked; unknown file types are skipped", () => {
   const javascriptFindingList = getReviewFindingList(getNewFileDiffString("app.ts", ["const items = [];", "let done = false;", "function f(name: string) {}", "const invoiceList = [];"]));
-  assert.deepEqual(javascriptFindingList.map((finding) => finding.messageString.split("`")[1]), ["items", "done", "name"]);
+  assert.deepEqual(javascriptFindingList.map((reviewFindingDict) => reviewFindingDict.messageString.split("`")[1]), ["items", "done", "name"]);
   const javaFindingList = getReviewFindingList(getNewFileDiffString("App.java", ["  List<Invoice> invoices = new ArrayList<>();", "  String customerIdString = id;", "  boolean ready = true;"]));
-  assert.deepEqual(javaFindingList.map((finding) => finding.messageString.split("`")[1]), ["invoices", "ready"]);
+  assert.deepEqual(javaFindingList.map((reviewFindingDict) => reviewFindingDict.messageString.split("`")[1]), ["invoices", "ready"]);
   assert.deepEqual(getReviewFindingList(getNewFileDiffString("notes.md", ["paid = False"])), []);
+});
+
+test("a name that is one word or an abbreviation is too short, in every language; a name that says which, what and type is not", () => {
+  const getShortNameList = (fileString, lineList) => getReviewFindingList(getNewFileDiffString(fileString, lineList))
+    .filter(({ pathString }) => pathString.endsWith("no_short_names")).map(({ messageString }) => messageString.split("`")[1]);
+  assert.deepEqual(getShortNameList("site.js", ["const url = new URL(request.url);", "let ctx = getContext();", "const APEX = getDomain();", "for (const row of rowList) {}", "const requestUrl = new URL(request.url);", "url = null;"]), ["url", "ctx", "APEX", "row"]);
+  assert.deepEqual(getShortNameList("invoices.py", ["response = get_response()", "for i in range(3):", "total == 3", "invoice_response = get_response()"]), ["response", "i"]);
+  assert.deepEqual(getShortNameList("App.java", ["    Invoice invoice = getInvoice();", "    for (int i = 0; i < 3; i++) {", "    Invoice unpaidInvoice = getInvoice();"]), ["invoice", "i"]);
+});
+
+test("a short name that also misses its type is reported once, with the type to add", () => {
+  assert.deepEqual(getReviewFindingList(getNewFileDiffString("invoices.py", ["rows = []"])).map(({ messageString }) => messageString.split(":")[0]), ["`rows` holds a list"]);
 });
 
 test("line numbers follow the hunk header; removed lines are ignored", () => {
   const diffString = "--- a/a.py\n+++ b/a.py\n@@ -10,3 +10,3 @@\n context = 1\n-old = []\n+rows = []\n";
-  assert.deepEqual(getReviewFindingList(diffString).map((finding) => finding.lineInteger), [11]);
+  assert.deepEqual(getReviewFindingList(diffString).map((reviewFindingDict) => reviewFindingDict.lineInteger), [11]);
 });
 
 test("the report names each finding with its Torah rule, and is empty when clean", () => {
@@ -65,8 +77,8 @@ test("the report names each finding with its Torah rule, and is empty when clean
 test("every finding's path is a real walk on the decision graph", async () => {
   const torahStore = await getValidTorahStore();
   const treeDictList = getDecisionTreeList(torahStore);
-  const findingList = getReviewFindingList(getNewFileDiffString("invoices.py", ["def _get_row_list(name: str):", "    \"\"\"Private docs.\"\"\"", "    rows = []", "    paid = False", "    by_id = {}", "    title = \"x\"", "def get_report_string():", "    return title"]));
-  assert.equal(new Set(findingList.map(({ pathString }) => pathString)).size, 6);
+  const findingList = getReviewFindingList(getNewFileDiffString("invoices.py", ["def _get_row_list(name: str):", "    \"\"\"Private docs.\"\"\"", "    rows = []", "    paid = False", "    by_id = {}", "    title = \"x\"", "    url = get_url()", "def get_report_string():", "    return title"]));
+  assert.equal(new Set(findingList.map(({ pathString }) => pathString)).size, 7);
   findingList.forEach(({ pathString }) => {
     const [treeIdString, stepPathString] = pathString.split(": ");
     const stepList = stepPathString.split(" > ").slice(0, -1).map((stepString) => stepString.split("="));

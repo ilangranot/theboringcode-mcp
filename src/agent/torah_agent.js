@@ -27,7 +27,7 @@ The Torah:
 /**
  * Asks theboringcode.dev's agent about a message and/or a diff and the whole files it changes, with the deterministic findings attached.
  *
- * @param {object} env Worker env with ASSETS
+ * @param {object} workerEnvironment Worker env with ASSETS
  * @param {object} requestDict what to ask, by name:
  * @param {string} requestDict.messageString what the customer's agent says or asks; may be empty
  * @param {string} [requestDict.diffString] a unified diff of its changes; empty by default
@@ -40,11 +40,11 @@ The Torah:
  * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message, diff and files together exceed 600,000 characters
  */
-export async function getAgentReplyDict(env, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
+export async function getAgentReplyDict(workerEnvironment, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
   const { contentString, findingString } = getRequestContentDict({ messageString, diffString, fileDictList, memoryString, jiraIssueString });
-  const { textString, stopReasonString, usage } = await getClaudeAnswerDict({ apiKeyString, effortString,
-    systemString: AGENT_BRIEF_STRING + await getTorahMarkdownString(env), messageList: [...historyMessageList, { role: "user", content: contentString }] });
-  if (stopReasonString === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage };
-  return { replyString: textString, usage };
+  const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ apiKeyString, effortString,
+    systemString: AGENT_BRIEF_STRING + await getTorahMarkdownString(workerEnvironment), messageList: [...historyMessageList, { role: "user", content: contentString }] });
+  if (stopReasonString === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage: claudeUsageDict };
+  return { replyString: textString, usage: claudeUsageDict };
 }

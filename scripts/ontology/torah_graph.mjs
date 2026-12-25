@@ -38,11 +38,11 @@ export async function getValidTorahStore() {
 export async function validateTorahStore(torahStore) {
   const validationReport = await new SHACLValidator(getStoreFromFileNameList(["shapes.ttl"]).match()).validate(torahStore);
   if (!validationReport.conforms) {
-    const messageList = validationReport.results.map((result) => `${result.focusNode.value} ${result.path?.value ?? ""}: ${result.message.map((message) => message.value).join(", ")}`);
+    const messageList = validationReport.results.map((validationResult) => `${validationResult.focusNode.value} ${validationResult.path?.value ?? ""}: ${validationResult.message.map((validationMessage) => validationMessage.value).join(", ")}`);
     throw new Error(`Torah graph breaks shapes.ttl:\n${messageList.join("\n")}`);
   }
   const problemStringList = DECISION_PROBLEM_LIST.flatMap(({ messageString, patternString }) => torahStore
-    .query(`${PREFIX_STRING}SELECT DISTINCT ?node WHERE { ${patternString} }`).map((binding) => `${binding.get("node").value} ${messageString}`));
+    .query(`${PREFIX_STRING}SELECT DISTINCT ?node WHERE { ${patternString} }`).map((invalidNodeBinding) => `${invalidNodeBinding.get("node").value} ${messageString}`));
   if (problemStringList.length) throw new Error(`Torah graph has broken decision trees:\n${problemStringList.join("\n")}`);
 }
 
@@ -62,9 +62,9 @@ export function getPrincipleMarkdownList(torahStore) {
 }
 
 function getStoreFromFileNameList(fileNameList) {
-  const store = new oxigraph.Store();
-  fileNameList.forEach((fileNameString) => store.load(readFileSync(`${ONTOLOGY_DIR_STRING}/${fileNameString}`, "utf8"), { format: "text/turtle" }));
-  return store;
+  const torahStore = new oxigraph.Store();
+  fileNameList.forEach((fileNameString) => torahStore.load(readFileSync(`${ONTOLOGY_DIR_STRING}/${fileNameString}`, "utf8"), { format: "text/turtle" }));
+  return torahStore;
 }
 
 function getPrincipleMarkdownString(torahStore, principleBinding) {
