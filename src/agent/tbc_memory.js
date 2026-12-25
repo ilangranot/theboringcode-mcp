@@ -25,15 +25,15 @@ let schemaPromise;
 /**
  * Remembers one round for 30 days. Does nothing without a user id or a database.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number|null} userIdInteger the signed-in user's id
  * @param {{toolString: string, messageString: string, diffString: string, answerString: string, pullRequestUrlString: string|undefined, projectString: string|undefined}} roundDict the call and its answer, with the project it belongs to ("" when unknown)
  * @returns {Promise<void>}
  */
-export async function addMemoryRow(env, userIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString, projectString }) {
-  if (!userIdInteger || !env.DB) return;
-  await getSchemaReadyPromise(env);
-  await env.DB.prepare("INSERT INTO tbc_memory (user_id, created_at, tool, message, diff_excerpt, answer, pull_request_url, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+export async function addMemoryRow(workerEnvironment, userIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString, projectString }) {
+  if (!userIdInteger || !workerEnvironment.DB) return;
+  await getSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("INSERT INTO tbc_memory (user_id, created_at, tool, message, diff_excerpt, answer, pull_request_url, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(userIdInteger, new Date().toISOString(), toolString, (messageString || "").slice(0, MAX_MESSAGE_CHARACTER_INTEGER), (diffString || "").slice(0, MAX_DIFF_CHARACTER_INTEGER),
       (answerString || "").slice(0, MAX_ANSWER_CHARACTER_INTEGER), pullRequestUrlString || null, projectString || "").run();
 }
@@ -41,16 +41,16 @@ export async function addMemoryRow(env, userIdInteger, { toolString, messageStri
 /**
  * Gets what TBC remembers of a user's last 24 hours: at most 8 rounds and 40,000 characters, newest first.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number|null} userIdInteger the signed-in user's id
  * @param {string|undefined} projectString only this project's rounds ("" for the rounds without a project); undefined reads every project, each round labelled with its project
  * @returns {Promise<string>} one <round> block per remembered round, or "" when there are none
  */
-export async function getMemoryString(env, userIdInteger, projectString) {
-  if (!userIdInteger || !env.DB) return "";
-  await getSchemaReadyPromise(env);
+export async function getMemoryString(workerEnvironment, userIdInteger, projectString) {
+  if (!userIdInteger || !workerEnvironment.DB) return "";
+  await getSchemaReadyPromise(workerEnvironment);
   const isProjectFiltered = typeof projectString === "string";
-  const { results: memoryRowList } = await env.DB.prepare(`SELECT * FROM tbc_memory WHERE user_id = ? AND created_at > ?${isProjectFiltered ? " AND project = ?" : ""} ORDER BY created_at DESC, id DESC LIMIT ?`)
+  const { results: memoryRowList } = await workerEnvironment.DB.prepare(`SELECT * FROM tbc_memory WHERE user_id = ? AND created_at > ?${isProjectFiltered ? " AND project = ?" : ""} ORDER BY created_at DESC, id DESC LIMIT ?`)
     .bind(userIdInteger, new Date(Date.now() - MEMORY_WINDOW_MILLISECOND_INTEGER).toISOString(), ...(isProjectFiltered ? [projectString] : []), MAX_ROUND_INTEGER).all();
   const roundStringList = [];
   let memoryCharacterInteger = 0;
@@ -66,38 +66,38 @@ export async function getMemoryString(env, userIdInteger, projectString) {
 /**
  * Gets a signed-in user's memory for TBC's <memory> block: their rounds, or a marker when there are none or they could not be read.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the signed-in user's id
  * @param {string|undefined} projectString the project to read, or undefined for every project
  * @returns {Promise<string>} never empty, so TBC always knows it remembers this caller
  */
-export async function getSignedInMemoryString(env, userIdInteger, projectString) {
-  return (await getMemoryString(env, userIdInteger, projectString).catch(() => MEMORY_UNREADABLE_MARKER_STRING)) || NO_EARLIER_ROUND_MARKER_STRING;
+export async function getSignedInMemoryString(workerEnvironment, userIdInteger, projectString) {
+  return (await getMemoryString(workerEnvironment, userIdInteger, projectString).catch(() => MEMORY_UNREADABLE_MARKER_STRING)) || NO_EARLIER_ROUND_MARKER_STRING;
 }
 
 /**
  * Deletes everything TBC remembers of a user.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the signed-in user's id
  * @returns {Promise<void>}
  */
-export async function deleteMemoryByUserId(env, userIdInteger) {
-  await getSchemaReadyPromise(env);
-  await env.DB.prepare("DELETE FROM tbc_memory WHERE user_id = ?").bind(userIdInteger).run();
+export async function deleteMemoryByUserId(workerEnvironment, userIdInteger) {
+  await getSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("DELETE FROM tbc_memory WHERE user_id = ?").bind(userIdInteger).run();
 }
 
 /**
  * Counts the named projects a user's remembered rounds belong to.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the signed-in user's id
  * @param {number} dayInteger how many days back
  * @returns {Promise<number>} the distinct projects, not counting rounds without one
  */
-export async function getProjectCountByUserId(env, userIdInteger, dayInteger) {
-  await getSchemaReadyPromise(env);
-  const { projectCountInteger } = await env.DB.prepare("SELECT COUNT(DISTINCT project) AS projectCountInteger FROM tbc_memory WHERE user_id = ? AND created_at > ? AND project != ''")
+export async function getProjectCountByUserId(workerEnvironment, userIdInteger, dayInteger) {
+  await getSchemaReadyPromise(workerEnvironment);
+  const { projectCountInteger } = await workerEnvironment.DB.prepare("SELECT COUNT(DISTINCT project) AS projectCountInteger FROM tbc_memory WHERE user_id = ? AND created_at > ? AND project != ''")
     .bind(userIdInteger, new Date(Date.now() - dayInteger * DAY_MILLISECOND_INTEGER).toISOString()).first();
   return projectCountInteger;
 }
@@ -105,12 +105,12 @@ export async function getProjectCountByUserId(env, userIdInteger, dayInteger) {
 /**
  * Deletes every round older than 30 days.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @returns {Promise<void>}
  */
-export async function deleteExpiredMemory(env) {
-  await getSchemaReadyPromise(env);
-  await env.DB.prepare("DELETE FROM tbc_memory WHERE created_at <= ?").bind(new Date(Date.now() - EXPIRY_MILLISECOND_INTEGER).toISOString()).run();
+export async function deleteExpiredMemory(workerEnvironment) {
+  await getSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("DELETE FROM tbc_memory WHERE created_at <= ?").bind(new Date(Date.now() - EXPIRY_MILLISECOND_INTEGER).toISOString()).run();
 }
 
 function getRoundString(memoryRow) {
@@ -120,18 +120,18 @@ function getRoundString(memoryRow) {
   return `<round at="${memoryRow.created_at}" tool="${memoryRow.tool}"${projectAttributeString}>\n${partStringList.join("\n")}\n</round>`;
 }
 
-function getSchemaReadyPromise(env) {
-  schemaPromise ??= setSchema(env).catch((error) => { schemaPromise = null; throw error; });
+function getSchemaReadyPromise(workerEnvironment) {
+  schemaPromise ??= setSchema(workerEnvironment).catch((schemaError) => { schemaPromise = null; throw schemaError; });
   return schemaPromise;
 }
 
-async function setSchema(env) {
-  await env.DB.batch(SCHEMA_STATEMENT_LIST.map((statementString) => env.DB.prepare(statementString)));
+async function setSchema(workerEnvironment) {
+  await workerEnvironment.DB.batch(SCHEMA_STATEMENT_LIST.map((statementString) => workerEnvironment.DB.prepare(statementString)));
   for (const statementString of SCHEMA_CHANGE_STATEMENT_LIST) {
     try {
-      await env.DB.prepare(statementString).run();
-    } catch (error) {
-      if (!/duplicate column/i.test(error.message)) throw error;
+      await workerEnvironment.DB.prepare(statementString).run();
+    } catch (schemaError) {
+      if (!/duplicate column/i.test(schemaError.message)) throw schemaError;
     }
   }
 }

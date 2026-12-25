@@ -10,12 +10,12 @@ export const TRIAL_OVER_NOTE_STRING = "(theboringcode.dev: your free trial of ou
 /**
  * Returns our trial key for an account that has trial left.
  *
- * @param {object} env Worker env with TRIAL_ANTHROPIC_API_KEY
+ * @param {object} workerEnvironment Worker env with TRIAL_ANTHROPIC_API_KEY
  * @param {object} userRow the account's users row
  * @returns {string|null} the trial key, or null when the trial is off or used up
  */
-export function getTrialApiKeyString(env, userRow) {
-  return env.TRIAL_ANTHROPIC_API_KEY && getTrialLeftMicrodollarInteger(userRow) > 0 ? env.TRIAL_ANTHROPIC_API_KEY : null;
+export function getTrialApiKeyString(workerEnvironment, userRow) {
+  return workerEnvironment.TRIAL_ANTHROPIC_API_KEY && getTrialLeftMicrodollarInteger(userRow) > 0 ? workerEnvironment.TRIAL_ANTHROPIC_API_KEY : null;
 }
 
 /**
@@ -31,23 +31,23 @@ export function getTrialLeftMicrodollarInteger(userRow) {
 /**
  * Adds a reply's cost to an account's trial spend.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the user's id
- * @param {object} usage the Anthropic response's usage
+ * @param {object} claudeUsageDict the Anthropic response's usage
  * @returns {Promise<boolean>} true when this reply used up the trial
  */
-export async function isTrialOverAfterUsage(env, userIdInteger, usage) {
-  const userRow = await env.DB.prepare("UPDATE users SET trial_spent_microdollar = trial_spent_microdollar + ? WHERE id = ? RETURNING trial_spent_microdollar")
-    .bind(getCostMicrodollarInteger(usage), userIdInteger).first();
+export async function isTrialOverAfterUsage(workerEnvironment, userIdInteger, claudeUsageDict) {
+  const userRow = await workerEnvironment.DB.prepare("UPDATE users SET trial_spent_microdollar = trial_spent_microdollar + ? WHERE id = ? RETURNING trial_spent_microdollar")
+    .bind(getCostMicrodollarInteger(claudeUsageDict), userIdInteger).first();
   return getTrialLeftMicrodollarInteger(userRow) === 0;
 }
 
 /**
  * Returns what a reply cost, from its token usage.
  *
- * @param {object} usage the Anthropic response's usage
+ * @param {object} claudeUsageDict the Anthropic response's usage
  * @returns {number} microdollars, rounded up
  */
-export function getCostMicrodollarInteger(usage) {
-  return Math.ceil(Object.entries(PRICE_MICRODOLLAR_PER_TOKEN_DICT).reduce((sumNumber, [fieldString, priceNumber]) => sumNumber + (usage?.[fieldString] || 0) * priceNumber, 0));
+export function getCostMicrodollarInteger(claudeUsageDict) {
+  return Math.ceil(Object.entries(PRICE_MICRODOLLAR_PER_TOKEN_DICT).reduce((sumNumber, [fieldString, priceNumber]) => sumNumber + (claudeUsageDict?.[fieldString] || 0) * priceNumber, 0));
 }

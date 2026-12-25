@@ -11,22 +11,31 @@ const RULE_URL_DICT = {
 const getNamingPathString = (answerKeyString, leafIdString) => `naming_tree: are_names_added=yes > is_type_missing=yes > which_name=${answerKeyString} > ${leafIdString}`;
 const NAMING_PATH_BY_TYPE_DICT = { list: getNamingPathString("list", "list_name"), string: getNamingPathString("string", "string_name"), str: getNamingPathString("string", "string_name"),
   bool: getNamingPathString("boolean", "boolean_name"), dict: getNamingPathString("other", "name_tells_what_and_type") };
+const SHORT_NAME_PATH_STRING = getNamingPathString("short", "no_short_names");
 const PUBLIC_BELOW_PRIVATE_PATH_STRING = "structure_tree: is_logic_added=yes > which_structure_problem=public_below_private > public_on_top";
 const PRIVATE_DOCUMENTED_PATH_STRING = "docs_tree: is_doc_wrong=yes > which_doc_problem=private_documented > no_private_docs";
 const LANGUAGE_BY_EXTENSION_DICT = { py: "python", js: "javascript", mjs: "javascript", cjs: "javascript", ts: "javascript", tsx: "javascript", jsx: "javascript", java: "java" };
 const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
   python: [
-    { regex: /(?:^|[(,]\s*|^\s*)([A-Za-z_]\w*)\s*:\s*(list|dict|str|bool)\b/gi, getTypeString: (match) => match[2].toLowerCase() },
-    { regex: /^\s*([A-Za-z_]\w*)\s*=\s*(\[|\{|f?["']|True\b|False\b|list\(|sorted\(|dict\()/g, getTypeString: (match) => getTypeStringByValue(match[2]) },
+    { regex: /(?:^|[(,]\s*|^\s*)([A-Za-z_]\w*)\s*:\s*(list|dict|str|bool)\b/gi, getTypeString: (namedTypeMatch) => namedTypeMatch[2].toLowerCase() },
+    { regex: /^\s*([A-Za-z_]\w*)\s*=\s*(\[|\{|f?["']|True\b|False\b|list\(|sorted\(|dict\()/g, getTypeString: (namedTypeMatch) => getTypeStringByValue(namedTypeMatch[2]) },
   ],
   javascript: [
-    { regex: /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(\[|["'`]|true\b|false\b)/g, getTypeString: (match) => getTypeStringByValue(match[2]) },
-    { regex: /(?:^|[(,]\s*|\b(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\??\s*:\s*(string|boolean|[A-Za-z_$][\w$]*\[\]|Array<)/g, getTypeString: (match) => getTypeStringByValue(match[2]) },
+    { regex: /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(\[|["'`]|true\b|false\b)/g, getTypeString: (namedTypeMatch) => getTypeStringByValue(namedTypeMatch[2]) },
+    { regex: /(?:^|[(,]\s*|\b(?:const|let|var)\s+)([A-Za-z_$][\w$]*)\??\s*:\s*(string|boolean|[A-Za-z_$][\w$]*\[\]|Array<)/g, getTypeString: (namedTypeMatch) => getTypeStringByValue(namedTypeMatch[2]) },
   ],
   java: [
-    { regex: /\b(List<[^>]*>|Map<[^>]*>|String|boolean)\s+([a-z]\w*)\s*[=;,)]/g, getTypeString: (match) => getTypeStringByValue(match[1]), nameGroupInteger: 2 },
+    { regex: /\b(List<[^>]*>|Map<[^>]*>|String|boolean)\s+([a-z]\w*)\s*[=;,)]/g, getTypeString: (namedTypeMatch) => getTypeStringByValue(namedTypeMatch[1]), nameGroupInteger: 2 },
   ],
 };
+
+// Every name a line declares, whatever its type. One lower-case or upper-case word is a short name; a capitalized one is a class or a component.
+const DECLARED_NAME_REGEX_BY_LANGUAGE_DICT = {
+  python: /^\s*(?:for\s+)?([A-Za-z]\w*)\s*(?::[^=]+)?(?:=(?!=)|in\b)/g,
+  javascript: /\b(?:const|let|var)\s+([A-Za-z$][\w$]*)\s*(?:=|:|;|of\b|in\b)/g,
+  java: /\b(?:[A-Z]\w*(?:<[^>]*>)?|int|long|double|float|boolean|char|var)\s+([a-z]\w*)\s*(?:=(?!=)|:)/g,
+};
+const SHORT_NAME_REGEX = /^(?:[a-z]+|[A-Z]+)\d*$/;
 
 /**
  * Reviews a unified diff (e.g. `git diff`, new files included) against the Torah's checkable rules.
@@ -39,7 +48,7 @@ export function getReviewFindingList(diffString) {
     const languageString = LANGUAGE_BY_EXTENSION_DICT[addedFileDict.fileString.split(".").pop()];
     if (!languageString) return [];
     return [...getNamingFindingList(addedFileDict, languageString), ...getStructureAndDocsFindingList(addedFileDict, languageString)]
-      .sort((first, second) => first.lineInteger - second.lineInteger);
+      .sort((firstFindingDict, secondFindingDict) => firstFindingDict.lineInteger - secondFindingDict.lineInteger);
   });
 }
 
@@ -51,7 +60,7 @@ export function getReviewFindingList(diffString) {
  */
 export function getReviewReportString(findingList) {
   if (!findingList.length) return "";
-  const lineList = findingList.map((finding) => `- ${finding.fileString}:${finding.lineInteger} ${finding.messageString} (${RULE_URL_DICT[finding.ruleString]}) [${finding.pathString}]`);
+  const lineList = findingList.map((reviewFindingDict) => `- ${reviewFindingDict.fileString}:${reviewFindingDict.lineInteger} ${reviewFindingDict.messageString} (${RULE_URL_DICT[reviewFindingDict.ruleString]}) [${reviewFindingDict.pathString}]`);
   return `theboringcode.dev review: ${findingList.length} change(s) break the Torah. Fix them, then review again.\n${lineList.join("\n")}\n`;
 }
 
@@ -74,17 +83,31 @@ function getNamingFindingList(addedFileDict, languageString) {
   const findingList = [];
   for (const addedLine of addedFileDict.addedLineList) {
     const codeString = addedLine.textString.replace(/(#|\/\/).*$/, "");
-    for (const pattern of NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT[languageString]) {
-      for (const match of codeString.matchAll(pattern.regex)) {
-        const nameString = match[pattern.nameGroupInteger || 1];
-        const typeString = pattern.getTypeString(match);
+    const reportedNameList = [];
+    for (const namedTypePatternDict of NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT[languageString]) {
+      for (const namedTypeMatch of codeString.matchAll(namedTypePatternDict.regex)) {
+        const nameString = namedTypeMatch[namedTypePatternDict.nameGroupInteger || 1];
+        const typeString = namedTypePatternDict.getTypeString(namedTypeMatch);
         if (typeString && !["self", "cls", "this"].includes(nameString) && !isNameCarryingType(nameString, typeString)) {
           findingList.push(getFinding(addedFileDict, addedLine, "naming", `\`${nameString}\` holds a ${typeString}: ${getNamingAdviceString(typeString)}`, NAMING_PATH_BY_TYPE_DICT[typeString]));
+          reportedNameList.push(nameString);
         }
       }
     }
+    const unreportedNameList = getDeclaredShortNameList(codeString, languageString).filter((nameString) => !reportedNameList.includes(nameString));
+    findingList.push(...getShortNameFindingList(addedFileDict, addedLine, unreportedNameList));
   }
   return findingList;
+}
+
+function getShortNameFindingList(addedFileDict, addedLine, unreportedNameList) {
+  return unreportedNameList.map((nameString) => getFinding(addedFileDict, addedLine, "naming",
+    `\`${nameString}\` is too short: say which one it is, what it holds and its data type (requestUrl / request_url)`, SHORT_NAME_PATH_STRING));
+}
+
+function getDeclaredShortNameList(codeString, languageString) {
+  return Array.from(codeString.matchAll(DECLARED_NAME_REGEX_BY_LANGUAGE_DICT[languageString]), (declaredNameMatch) => declaredNameMatch[1])
+    .filter((nameString) => SHORT_NAME_REGEX.test(nameString));
 }
 
 function getStructureAndDocsFindingList(addedFileDict, languageString) {
@@ -107,18 +130,18 @@ function getStructureAndDocsFindingList(addedFileDict, languageString) {
 function getMethodDict(lineString, languageString) {
   const indentInteger = lineString.match(/^\s*/)[0].length;
   if (languageString === "python") {
-    const match = lineString.match(/^\s*(?:async\s+)?def\s+(\w+)\s*\(/);
-    if (!match || /^__\w+__$/.test(match[1])) return null;
-    return { nameString: match[1], isPrivate: match[1].startsWith("_"), indentInteger };
+    const methodMatch = lineString.match(/^\s*(?:async\s+)?def\s+(\w+)\s*\(/);
+    if (!methodMatch || /^__\w+__$/.test(methodMatch[1])) return null;
+    return { nameString: methodMatch[1], isPrivate: methodMatch[1].startsWith("_"), indentInteger };
   }
   if (languageString === "java") {
-    const match = lineString.match(/^\s*(public|private|protected)\s+[\w<>\[\],\s]*?\b(\w+)\s*\([^;]*$/);
-    return match && !/\b(class|interface|enum|record|new)\b/.test(lineString) ? { nameString: match[2], isPrivate: match[1] === "private", indentInteger } : null;
+    const methodMatch = lineString.match(/^\s*(public|private|protected)\s+[\w<>\[\],\s]*?\b(\w+)\s*\([^;]*$/);
+    return methodMatch && !/\b(class|interface|enum|record|new)\b/.test(lineString) ? { nameString: methodMatch[2], isPrivate: methodMatch[1] === "private", indentInteger } : null;
   }
-  const match = lineString.match(/^\s*(?:export\s+)?(?:async\s+)?(?:function\s+(#?\w+)|(?:(private|public|protected)\s+)?(?:static\s+)?(?:async\s+)?(#?\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{)/);
-  if (!match || /^(if|for|while|switch|catch|return|function)$/.test(match[3] || "")) return null;
-  const nameString = match[1] || match[3];
-  return { nameString, isPrivate: nameString.startsWith("#") || match[2] === "private", indentInteger };
+  const methodMatch = lineString.match(/^\s*(?:export\s+)?(?:async\s+)?(?:function\s+(#?\w+)|(?:(private|public|protected)\s+)?(?:static\s+)?(?:async\s+)?(#?\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{)/);
+  if (!methodMatch || /^(if|for|while|switch|catch|return|function)$/.test(methodMatch[3] || "")) return null;
+  const nameString = methodMatch[1] || methodMatch[3];
+  return { nameString, isPrivate: nameString.startsWith("#") || methodMatch[2] === "private", indentInteger };
 }
 
 function isMethodDocumented(addedLineList, lineIndexInteger, languageString) {

@@ -14,6 +14,13 @@
     "isGapExpected": false
   },
   {
+    "idString": "short_name",
+    "messageString": "Is url too short a name for the URL of the incoming request?",
+    "patternString": "requestUrl",
+    "leafIdString": "no_short_names",
+    "isGapExpected": false
+  },
+  {
     "idString": "private_docs",
     "messageString": "Should I write Javadoc on private helper methods?",
     "patternString": "\\b(no|none|don't|not)\\b",

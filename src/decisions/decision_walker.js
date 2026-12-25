@@ -13,8 +13,8 @@ const NODE_ID_REGEX = /^\w+$/;
 export function getDecisionTreeList(torahStore, toolString) {
   return torahStore.query(`${PREFIX_STRING}SELECT ?tree ?label ?tool ?outcome ?start WHERE {
     ?tree a t:DecisionTree ; rdfs:label ?label ; t:tool ?tool ; t:outcome ?outcome ; t:startsAt ?start ; t:order ?order } ORDER BY ?tool ?order`)
-    .map((binding) => ({ idString: getIdString(binding.get("tree")), labelString: binding.get("label").value, toolString: binding.get("tool").value,
-      outcomeString: binding.get("outcome").value, startIdString: getIdString(binding.get("start")) }))
+    .map((treeBinding) => ({ idString: getIdString(treeBinding.get("tree")), labelString: treeBinding.get("label").value, toolString: treeBinding.get("tool").value,
+      outcomeString: treeBinding.get("outcome").value, startIdString: getIdString(treeBinding.get("start")) }))
     .filter((treeDict) => !toolString || treeDict.toolString === toolString);
 }
 
@@ -98,7 +98,7 @@ export function getWalkDict(torahStore, treeDict, stepDictList) {
 function getAnswerDictList(torahStore, decisionIdString) {
   return torahStore.query(`${PREFIX_STRING}SELECT ?key ?label ?next WHERE {
     ?answer t:fromDecision t:${decisionIdString} ; t:key ?key ; rdfs:label ?label ; t:next ?next ; t:order ?order } ORDER BY ?order`)
-    .map((binding) => ({ keyString: binding.get("key").value, labelString: binding.get("label").value, nextIdString: getIdString(binding.get("next")) }));
+    .map((answerBinding) => ({ keyString: answerBinding.get("key").value, labelString: answerBinding.get("label").value, nextIdString: getIdString(answerBinding.get("next")) }));
 }
 
 function getIdString(namedNode) {

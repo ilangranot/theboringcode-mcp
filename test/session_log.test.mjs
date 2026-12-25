@@ -8,19 +8,19 @@ const SITE_URL_STRING = "https://theboringcode.dev";
 const TEST_SECRET_DIFF_STRING = "+const testSecretContentString = 'never logged';";
 
 test("an MCP tool call logs method, tool, client, caller, usage, IP and whether it is ours, but not the diff or the answer", async () => {
-  const { env, ctx, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
+  const { env: testWorkerEnvironment, ctx: testExecutionContext, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
   const request = new Request(`${SITE_URL_STRING}/mcp?notrack`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "CF-Connecting-IP": "203.0.113.7", "User-Agent": "claude-code/9.9" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "review_code_changes", arguments: { diff: TEST_SECRET_DIFF_STRING },
       _meta: { "io.modelcontextprotocol/clientInfo": { name: "claude-code", version: "9.9" }, "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }),
   });
-  const response = await getTestResponse(request, env, ctx, async () => {
-    Object.assign(ctx.sessionDict, { callerString: "anonymous", outcomeString: "agent", usage: { input_tokens: 10, output_tokens: 20 },
+  const loggedTestResponse = await getTestResponse(request, testWorkerEnvironment, testExecutionContext, async () => {
+    Object.assign(testExecutionContext.sessionDict, { callerString: "anonymous", outcomeString: "agent", usage: { input_tokens: 10, output_tokens: 20 },
       reviewFindingCountInteger: 3, isCleanReview: false, isPullRequestReview: true });
     return new Response("the answer, never logged", { headers: { "Content-Type": "text/event-stream" } });
   });
-  assert.equal(await response.text(), "the answer, never logged");
+  assert.equal(await loggedTestResponse.text(), "the answer, never logged");
   await Promise.all(waitPromiseList);
   const rowDict = insertList.at(-1);
   assert.equal(rowDict.session_type, "mcp");
@@ -36,13 +36,13 @@ test("an MCP tool call logs method, tool, client, caller, usage, IP and whether 
 });
 
 test("a signed-in account call logs the user; an HTML page is a page view; a Markdown fetch is an agent fetch; a stylesheet logs nothing", async () => {
-  const { env, ctx, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
+  const { env: testWorkerEnvironment, ctx: testExecutionContext, insertList, dataPointList, waitPromiseList } = getTestHarnessDict();
   const responseList = [];
-  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/api/me`, { headers: { Cookie: "tbc_session=abc" } }), env, ctx, async () => new Response("{}")));
-  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/`), env, ctx, async () => new Response("<html>", { headers: { "Content-Type": "text/html" } })));
-  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/the_torah.md`), env, ctx, async () => new Response("# Torah", { headers: { "Content-Type": "text/markdown" } })));
-  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/styles.css`), env, ctx, async () => new Response("main {}", { headers: { "Content-Type": "text/css" } })));
-  await Promise.all(responseList.map((response) => response.text()));
+  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/api/me`, { headers: { Cookie: "tbc_session=abc" } }), testWorkerEnvironment, testExecutionContext, async () => new Response("{}")));
+  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/`), testWorkerEnvironment, testExecutionContext, async () => new Response("<html>", { headers: { "Content-Type": "text/html" } })));
+  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/the_torah.md`), testWorkerEnvironment, testExecutionContext, async () => new Response("# Torah", { headers: { "Content-Type": "text/markdown" } })));
+  responseList.push(await getTestResponse(new Request(`${SITE_URL_STRING}/styles.css`), testWorkerEnvironment, testExecutionContext, async () => new Response("main {}", { headers: { "Content-Type": "text/css" } })));
+  await Promise.all(responseList.map((receivedResponse) => receivedResponse.text()));
   await Promise.all(waitPromiseList);
   assert.deepEqual(insertList.map((rowDict) => [rowDict.session_type, rowDict.user_id]).sort(), [["account_api", 42], ["agent_fetch", null], ["page_view", null]]);
   assert.deepEqual(dataPointList.map((dataPoint) => dataPoint.blobs[0]).sort(), ["account_api", "agent_fetch", "page_view"]);
@@ -50,10 +50,10 @@ test("a signed-in account call logs the user; an HTML page is a page view; a Mar
 
 test("an account's usage counts its chats and MCP tool calls that went through, with tokens, and nobody else's", async () => {
   const testDatabase = new DatabaseSync(":memory:");
-  const env = { DB: { prepare: (sqlString) => {
-    const statement = testDatabase.prepare(sqlString);
+  const testWorkerEnvironment = { DB: { prepare: (sqlString) => {
+    const sqlStatement = testDatabase.prepare(sqlString);
     const boundDict = { valueList: [], bind: (...valueList) => Object.assign(boundDict, { valueList }) };
-    return Object.assign(boundDict, { run: async () => statement.run(...boundDict.valueList), all: async () => ({ results: statement.all(...boundDict.valueList).map((row) => ({ ...row })) }) });
+    return Object.assign(boundDict, { run: async () => sqlStatement.run(...boundDict.valueList), all: async () => ({ results: sqlStatement.all(...boundDict.valueList).map((databaseRow) => ({ ...databaseRow })) }) });
   } } };
   testDatabase.exec("CREATE TABLE session_log (created_at TEXT, session_type TEXT, path TEXT, status INTEGER, mcp_tool TEXT, user_id INTEGER, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER)");
   const nowString = new Date().toISOString();
@@ -61,22 +61,22 @@ test("an account's usage counts its chats and MCP tool calls that went through, 
   [[nowString, "account_api", "/api/chat", 200, null, 7, 100, 50, 1000, 200], [nowString, "account_api", "/api/chat", 200, null, 7, 10, 5, 0, 0], [nowString, "mcp_account", "/mcp/account", 200, "review_code_changes", 7, 1, 2, 300, 0],
     [nowString, "account_api", "/api/chat", 400, null, 7, null, null, null, null], [nowString, "account_api", "/api/me", 200, null, 7, null, null, null, null], [nowString, "account_api", "/api/chat", 200, null, 8, 9, 9, 9, 9],
     ["2020-01-01T00:00:00.000Z", "account_api", "/api/chat", 200, null, 7, 9, 9, 9, 9]].forEach((valueList) => insertStatement.run(...valueList));
-  assert.deepEqual(await getUsageRowListByUserId(env, 7, 30), [
+  assert.deepEqual(await getUsageRowListByUserId(testWorkerEnvironment, 7, 30), [
     { surfaceString: "chat", callInteger: 2, inputTokenInteger: 110, outputTokenInteger: 55, cacheReadTokenInteger: 1000, cacheWriteTokenInteger: 200, largestCallPromptTokenInteger: 1300 },
     { surfaceString: "review_code_changes", callInteger: 1, inputTokenInteger: 1, outputTokenInteger: 2, cacheReadTokenInteger: 300, cacheWriteTokenInteger: 0, largestCallPromptTokenInteger: 301 },
   ]);
 });
 
-function getTestResponse(request, env, ctx, getResponse) {
+function getTestResponse(request, testWorkerEnvironment, testExecutionContext, getResponse) {
   const isSignedIn = request.headers.has("cookie");
-  return getLoggedResponse(request, env, ctx, { getResponse, getVisitorDict: async () => ({ userIdInteger: isSignedIn ? 42 : null, visitorKeyString: isSignedIn ? "user:42" : "anon:test" }) });
+  return getLoggedResponse(request, testWorkerEnvironment, testExecutionContext, { getResponse, getVisitorDict: async () => ({ userIdInteger: isSignedIn ? 42 : null, visitorKeyString: isSignedIn ? "user:42" : "anon:test" }) });
 }
 
 function getTestHarnessDict() {
   const insertList = [];
   const dataPointList = [];
   const waitPromiseList = [];
-  const env = { STATS_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) }, DB: { prepare: (sqlString) => ({
+  const testWorkerEnvironment = { STATS_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) }, DB: { prepare: (sqlString) => ({
     bind: (...valueList) => ({
       run: async () => {
         const columnStringList = sqlString.match(/session_log \(([^)]+)\) VALUES/)?.[1].split(", ") || [];
@@ -86,6 +86,6 @@ function getTestHarnessDict() {
     run: async () => {},
     first: async () => null,
   }), batch: async () => [] } };
-  const ctx = { waitUntil: (promise) => waitPromiseList.push(promise) };
-  return { env, ctx, insertList, dataPointList, waitPromiseList };
+  const testExecutionContext = { waitUntil: (pendingPromise) => waitPromiseList.push(pendingPromise) };
+  return { env: testWorkerEnvironment, ctx: testExecutionContext, insertList, dataPointList, waitPromiseList };
 }

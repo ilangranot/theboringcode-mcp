@@ -10,9 +10,9 @@ export function getSqliteD1Dict() {
   const testDatabase = new DatabaseSync(":memory:");
   const getStatement = (sqlString, argumentList = []) => ({
     bind: (...boundArgumentList) => getStatement(sqlString, boundArgumentList),
-    run: async () => { const { changes, lastInsertRowid } = testDatabase.prepare(sqlString).run(...argumentList); return { success: true, meta: { changes, last_row_id: Number(lastInsertRowid) } }; },
-    all: async () => ({ results: testDatabase.prepare(sqlString).all(...argumentList).map((row) => ({ ...row })) }),
-    first: async () => { const row = testDatabase.prepare(sqlString).get(...argumentList); return row ? { ...row } : null; },
+    run: async () => { const { changes: changedRowCountInteger, lastInsertRowid } = testDatabase.prepare(sqlString).run(...argumentList); return { success: true, meta: { changes: changedRowCountInteger, last_row_id: Number(lastInsertRowid) } }; },
+    all: async () => ({ results: testDatabase.prepare(sqlString).all(...argumentList).map((databaseRow) => ({ ...databaseRow })) }),
+    first: async () => { const databaseRow = testDatabase.prepare(sqlString).get(...argumentList); return databaseRow ? { ...databaseRow } : null; },
   });
-  return { testDatabase, DB: { prepare: (sqlString) => getStatement(sqlString), batch: async (statementList) => { for (const statement of statementList) await statement.run(); } } };
+  return { testDatabase, DB: { prepare: (sqlString) => getStatement(sqlString), batch: async (statementList) => { for (const sqlStatement of statementList) await sqlStatement.run(); } } };
 }

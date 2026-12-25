@@ -37,7 +37,7 @@ async function getPublicPullRequestDict(ownerString, repoString, pullRequestNumb
     if (attemptInteger === HEAD_READ_ATTEMPT_COUNT_INTEGER || await isFileDictListMatchingDiff(fileDictList, blobShaPrefixByPathDict)) {
       return { diffString: diffString.slice(0, MAX_CHARACTER_COUNT_INTEGER), fileDictList: getFileDictListWithoutByteArray(fileDictList) };
     }
-    await new Promise((resolve) => setTimeout(resolve, HEAD_RETRY_WAIT_MILLISECOND_INTEGER));
+    await new Promise((resolvePromise) => setTimeout(resolvePromise, HEAD_RETRY_WAIT_MILLISECOND_INTEGER));
   }
 }
 
@@ -73,7 +73,7 @@ async function getFileDictList(urlPrefixString, urlSuffixString, headerDict, pat
 }
 
 function getPathStringListFrom(diffString) {
-  return [...diffString.matchAll(/^\+\+\+ (?:"b\/(.*)"|b\/(.*))$/gm)].map((match) => match[2] ?? getUnquotedPathStringFrom(match[1])).slice(0, MAX_FILE_COUNT_INTEGER);
+  return [...diffString.matchAll(/^\+\+\+ (?:"b\/(.*)"|b\/(.*))$/gm)].map((headPathMatch) => headPathMatch[2] ?? getUnquotedPathStringFrom(headPathMatch[1])).slice(0, MAX_FILE_COUNT_INTEGER);
 }
 
 function getBlobShaPrefixByPathDictFrom(diffString) {

@@ -36,11 +36,11 @@ async function runEval(runCountInteger) {
 async function getResultDict({ caseDict: { idString, messageString, patternString, leafIdString, isGapExpected }, wayString }) {
   const startMillisecondInteger = Date.now();
   try {
-    const { replyString, usage, coverageString, decisionPathString, gapStringList } = await WAY_DICT[wayString]({ messageString, apiKeyString: process.env.ANTHROPIC_API_KEY ?? "claude-cli", effortString: "medium" });
+    const { replyString, usage: claudeUsageDict, coverageString, decisionPathString, gapStringList } = await WAY_DICT[wayString]({ messageString, apiKeyString: process.env.ANTHROPIC_API_KEY ?? "claude-cli", effortString: "medium" });
     return { idString, wayString, isAnswered: new RegExp(patternString, "i").test(replyString.split("Decided on the graph:")[0]), isRightLeaf: decisionPathString?.includes(`> ${leafIdString}`),
-      isGapRight: coverageString && (coverageString === "gap") === isGapExpected, gapStringList, decisionPathString, secondNumber: (Date.now() - startMillisecondInteger) / 1000, usage, replyString };
-  } catch (error) {
-    return { idString, wayString, errorString: error.message };
+      isGapRight: coverageString && (coverageString === "gap") === isGapExpected, gapStringList, decisionPathString, secondNumber: (Date.now() - startMillisecondInteger) / 1000, usage: claudeUsageDict, replyString };
+  } catch (answerError) {
+    return { idString, wayString, errorString: answerError.message };
   }
 }
 
@@ -51,7 +51,7 @@ function getReportString(resultDictList) {
     const runList = allRunList.filter(({ errorString }) => !errorString);
     const getCountString = (keyString) => (wayString === "today" && keyString !== "isAnswered" ? "-" : `${runList.filter((resultDict) => resultDict[keyString]).length}/${runList.length}`);
     const getAverageNumber = (getNumber) => runList.reduce((sumNumber, resultDict) => sumNumber + getNumber(resultDict), 0) / runList.length;
-    lineList.push(`| ${wayString} | ${getCountString("isAnswered")} | ${getCountString("isRightLeaf")} | ${getCountString("isGapRight")} | ${getAverageNumber(({ secondNumber }) => secondNumber).toFixed(1)} | $${getAverageNumber(({ usage }) => usage.cost_usd ?? NaN).toFixed(3)} | ${allRunList.length - runList.length} |`);
+    lineList.push(`| ${wayString} | ${getCountString("isAnswered")} | ${getCountString("isRightLeaf")} | ${getCountString("isGapRight")} | ${getAverageNumber(({ secondNumber }) => secondNumber).toFixed(1)} | $${getAverageNumber(({ usage: claudeUsageDict }) => claudeUsageDict.cost_usd ?? NaN).toFixed(3)} | ${allRunList.length - runList.length} |`);
   }
   const missStringList = resultDictList.filter(({ isAnswered, isRightLeaf, isGapRight, wayString }) => !isAnswered || (wayString === "graph" && !(isRightLeaf && isGapRight)))
     .map(({ idString, wayString, errorString, decisionPathString, gapStringList }) => `- ${idString} (${wayString}): ${errorString ?? `${decisionPathString} gaps: ${gapStringList}`}`);
