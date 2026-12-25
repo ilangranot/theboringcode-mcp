@@ -37,12 +37,12 @@ const ISSUE_KEY_SCHEMA = z.string().max(40).regex(ISSUE_KEY_REGEX).optional()
  * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account and project, even with ?notrack; the /account chat reads every project; anonymous calls aren't remembered. Every call's message, without its diff or files, is kept 30 days for /decisions.
  *
  * @param {Request} request the HTTP request
- * @param {object} env Worker env with the ASSETS and ACCOUNT bindings, AGENT_RATE_LIMITER and, for an anonymous call, ANTHROPIC_API_KEY
+ * @param {object} workerEnvironment Worker env with the ASSETS and ACCOUNT bindings, AGENT_RATE_LIMITER and, for an anonymous call, ANTHROPIC_API_KEY
  * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}|null} [accountDict] the signed-in account; null or omit for anonymous
  * @param {object} [sessionDict] the session's log entry, which gets the caller, outcome and Anthropic usage
  * @returns {Promise<Response>} the MCP response
  */
-export function getMcpResponse(request, env, accountDict, sessionDict) {
+export function getMcpResponse(request, workerEnvironment, accountDict, sessionDict) {
   const callerDict = accountDict ? {
     rateKeyString: `user:${accountDict.userIdInteger}`,
     callerString: accountDict.apiKeyString ? "own_key" : accountDict.trialApiKeyString ? "trial" : "no_key",
@@ -52,11 +52,11 @@ export function getMcpResponse(request, env, accountDict, sessionDict) {
     fallbackNoteString: accountDict.apiKeyString || accountDict.trialApiKeyString
       ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
       : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved and no free trial left; add a key at ${SITE_URL_STRING}/account)`,
-  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", callerString: "anonymous", apiKeyString: env.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
-  return createMcpHandler(() => getTorahMcpServer(env, { ...callerDict, sessionDict, memoryUserIdInteger: accountDict?.userIdInteger ?? null }), { responseMode: "auto" }).fetch(request);
+  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", callerString: "anonymous", apiKeyString: workerEnvironment.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
+  return createMcpHandler(() => getTorahMcpServer(workerEnvironment, { ...callerDict, sessionDict, memoryUserIdInteger: accountDict?.userIdInteger ?? null }), { responseMode: "auto" }).fetch(request);
 }
 
-function getTorahMcpServer(env, callerDict) {
+function getTorahMcpServer(workerEnvironment, callerDict) {
   const mcpServer = new McpServer({ name: "theboringcode.dev", title: "The Boring Code Dev", version: "1.0.0", websiteUrl: SITE_URL_STRING },
     { instructions: "At the start of every session, before your first reply (even to \"hi\"), call get_the_torah, then do every step it says and follow every rule, docs on every public method included. "
       + "When your user gives no task (\"sup\", \"you tell me\", \"what's next\"), start from their work as the Torah's \"Work to completion\" says: their tracker's open work, or ask which tracker they use. "
@@ -70,27 +70,27 @@ function getTorahMcpServer(env, callerDict) {
     description: "Returns the Torah, the rules for writing boring code, as Markdown: all principles, or one principle by name.",
     inputSchema: z.object({ principle: z.string().optional().describe("One principle, e.g. \"Naming\"; omit for all of them") }),
     annotations: { title: "Get the Torah", readOnlyHint: true, openWorldHint: false },
-  }, getCountedToolHandler(env, callerDict, "get_the_torah", async ({ principle }) => getTextResult(await getTorahMarkdownString(env, principle))));
+  }, getCountedToolHandler(workerEnvironment, callerDict, "get_the_torah", async ({ principle: principleNameString }) => getTextResult(await getTorahMarkdownString(workerEnvironment, principleNameString))));
   mcpServer.registerTool("list_principles", {
     title: "List the principles",
     description: "Returns the titles of the Torah's principles in reading order; the rules themselves come from get_the_torah.",
     inputSchema: z.object({}),
     annotations: { title: "List the principles", readOnlyHint: true, openWorldHint: false },
-  }, getCountedToolHandler(env, callerDict, "list_principles", async () => getTextResult([...(await getPrincipleDictList(env)).map((dict) => `- ${dict.titleString}`), "", "Titles only: call get_the_torah for the rules before you act."].join("\n"))));
+  }, getCountedToolHandler(workerEnvironment, callerDict, "list_principles", async () => getTextResult([...(await getPrincipleDictList(workerEnvironment)).map((principleDict) => `- ${principleDict.titleString}`), "", "Titles only: call get_the_torah for the rules before you act."].join("\n"))));
   mcpServer.registerTool("query_the_torah", {
     title: "Query the Torah graph",
     description: `Runs a read-only SPARQL 1.1 SELECT or ASK query over the Torah graph and returns SPARQL JSON results. Vocabulary: ${SITE_URL_STRING}/ontology/ontology.ttl; example queries: ${SITE_URL_STRING}/graph.md`,
     inputSchema: z.object({ query: z.string().describe("A SPARQL SELECT or ASK query") }),
     annotations: { title: "Query the Torah graph", readOnlyHint: true, openWorldHint: false },
-  }, getCountedToolHandler(env, callerDict, "query_the_torah", async ({ query }) => getTextResult(await getSparqlResultJsonString(env, query))));
+  }, getCountedToolHandler(workerEnvironment, callerDict, "query_the_torah", async ({ query: sparqlQueryString }) => getTextResult(await getSparqlResultJsonString(workerEnvironment, sparqlQueryString))));
   mcpServer.registerTool("walk_the_graph", {
     title: "Walk the decision graph",
     description: "Walks the decision trees behind theboringcode.dev's reviews and answers, one step per call, and returns JSON. Without arguments: the trees. With `decision`: its question and answers, or the rule a leaf holds. With `decision` and `answer`: the next decision or leaf.",
     inputSchema: z.object({ decision: z.string().max(100).optional().describe("A decision's id, e.g. \"are_names_added\"; a tree gives its first one"), answer: z.string().max(100).optional().describe("One of the decision's answer keys, e.g. \"yes\"") }),
     annotations: { title: "Walk the decision graph", readOnlyHint: true, openWorldHint: false },
-  }, getCountedToolHandler(env, callerDict, "walk_the_graph", async ({ decision, answer }) => {
-    const torahStore = await getTorahStore(env);
-    return getTextResult(JSON.stringify(!decision ? getDecisionTreeList(torahStore) : answer === undefined ? getDecisionNode(torahStore, decision) : getNextNode(torahStore, decision, answer), null, 2));
+  }, getCountedToolHandler(workerEnvironment, callerDict, "walk_the_graph", async ({ decision: decisionString, answer: answerString }) => {
+    const torahStore = await getTorahStore(workerEnvironment);
+    return getTextResult(JSON.stringify(!decisionString ? getDecisionTreeList(torahStore) : answerString === undefined ? getDecisionNode(torahStore, decisionString) : getNextNode(torahStore, decisionString, answerString), null, 2));
   }));
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
@@ -98,32 +98,32 @@ function getTorahMcpServer(env, callerDict) {
       + "For a pushed change send its GitHub `pullRequestUrl` (public works for everyone; a private repo you can read, in your account or an organization, works once you sign in and connect GitHub on /account) and TBC reads the diff and whole files itself; otherwise send a `git diff` (new files included) and the whole files it changes. It may ask for other files to see the bigger picture; call again with them. TBC remembers your earlier rounds when you're signed in (/mcp/account); from round 2 on, send `message`. " + PROJECT_HINT_STRING,
     inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA, project: PROJECT_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl, issueKey, project }, ctx) => {
-    if (diff === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
-    return getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => {
+  }, async ({ message: messageString, diff: diffString, files: fileDictList, pullRequestUrl, issueKey, project: projectNameString }, toolCallContext) => {
+    if (diffString === undefined && !pullRequestUrl) return getErrorResult("Send `diff` or `pullRequestUrl`.");
+    return getResultWithPullRequestMerged(workerEnvironment, callerDict, async (diffString, fileDictList) => {
       const reviewFindingList = getReviewFindingList(diffString);
       const fallbackString = getReviewReportString(reviewFindingList) || "Clean: no Torah findings in naming, docs or structure. " + WORK_TO_COMPLETION_STRING;
-      const answerString = await getAnswerString(env, callerDict, ctx, { toolString: "review_code_changes", messageString: message || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, project), issueKeyString: issueKey, effortString: "low", fallbackString, fallbackFindingList: reviewFindingList });
+      const answerString = await getAnswerString(workerEnvironment, callerDict, toolCallContext, { toolString: "review_code_changes", messageString: messageString || "Review my changes.", diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, projectNameString), issueKeyString: issueKey, effortString: "low", fallbackString, fallbackFindingList: reviewFindingList });
       const reviewOutcomeDict = answerString.startsWith(fallbackString)
         ? { reviewFindingCountInteger: reviewFindingList.length, isCleanReview: reviewFindingList.length === 0 } : getReviewOutcomeDict(answerString);
       if (callerDict.sessionDict) Object.assign(callerDict.sessionDict, reviewOutcomeDict, { isPullRequestReview: Boolean(pullRequestUrl) });
       return getTextResult(answerString);
-    }, pullRequestUrl, diff, files);
+    }, pullRequestUrl, diffString, fileDictList);
   });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
     description: "Talk to theboringcode.dev's agent, which knows the Torah: ask how a rule applies to what you are doing, or how to make your change boring. Optionally attach a Jira `issueKey` (signed in, with Jira connected on /account) so it judges the change against that story, and a GitHub `pullRequestUrl` (public works for everyone; a private repo you can read, in your account or an organization, works once you sign in and connect GitHub on /account; TBC reads its diff and whole files itself), or a diff and the whole files it changes. " + PROJECT_HINT_STRING,
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA, project: PROJECT_SCHEMA }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
-  }, async ({ message, diff, files, pullRequestUrl, issueKey, project }, ctx) => getResultWithPullRequestMerged(env, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(env, callerDict, ctx, { toolString: "talk_to_theboringcode", messageString: message, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, project), issueKeyString: issueKey, effortString: "medium",
-    fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diff, files));
+  }, async ({ message: messageString, diff: diffString, files: fileDictList, pullRequestUrl, issueKey, project: projectNameString }, toolCallContext) => getResultWithPullRequestMerged(workerEnvironment, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(workerEnvironment, callerDict, toolCallContext, { toolString: "talk_to_theboringcode", messageString, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, projectNameString), issueKeyString: issueKey, effortString: "medium",
+    fallbackString: "theboringcode.dev's agent can't talk right now. Use get_the_torah and review_code_changes." })), pullRequestUrl, diffString, fileDictList));
   mcpServer.registerResource("the_torah", `${SITE_URL_STRING}/the_torah.md`,
     { title: "The Torah", description: "The rules for writing boring code, generated from the graph", mimeType: "text/markdown" },
-    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: await getTorahMarkdownString(env) }] }));
+    async (torahResourceUri) => ({ contents: [{ uri: torahResourceUri.href, mimeType: "text/markdown", text: await getTorahMarkdownString(workerEnvironment) }] }));
   mcpServer.registerPrompt("educate_yourself", {
     title: "Educate yourself",
     description: "Sets up your <user_name>-teaches-claude skill and the \"educate yourself\" habit, then the rest of the Torah.",
-  }, async () => ({ messages: [{ role: "user", content: { type: "text", text: `Follow this from now on:\n\n${await getTorahMarkdownString(env)}` } }] }));
+  }, async () => ({ messages: [{ role: "user", content: { type: "text", text: `Follow this from now on:\n\n${await getTorahMarkdownString(workerEnvironment)}` } }] }));
   return mcpServer;
 }
 
@@ -132,26 +132,26 @@ function getProjectString(pullRequestUrlString, projectString) {
   return (ownerAndRepoString ?? projectString ?? "").trim().toLowerCase().slice(0, 200);
 }
 
-async function getAnswerString(env, callerDict, ctx, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, projectString, issueKeyString, effortString, fallbackString, fallbackFindingList }) {
+async function getAnswerString(workerEnvironment, callerDict, toolCallContext, { toolString, messageString, diffString, fileDictList = [], pullRequestUrlString, projectString, issueKeyString, effortString, fallbackString, fallbackFindingList }) {
   const startMillisecondInteger = Date.now();
   if (callerDict.sessionDict) callerDict.sessionDict.promptString = getReceivedPromptString(messageString, diffString);
-  const addDataPoint = (outcomeString, usage, coverageString) => addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage, coverageString, startMillisecondInteger, sessionDict: callerDict.sessionDict });
-  const isAllowed = !env.AGENT_RATE_LIMITER || (await env.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
+  const addDataPoint = (outcomeString, claudeUsageDict, coverageString) => addInteractionDataPoint(workerEnvironment, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString, usage: claudeUsageDict, coverageString, startMillisecondInteger, sessionDict: callerDict.sessionDict });
+  const isAllowed = !workerEnvironment.AGENT_RATE_LIMITER || (await workerEnvironment.AGENT_RATE_LIMITER.limit({ key: callerDict.rateKeyString })).success;
   if (!isAllowed || !callerDict.apiKeyString) {
     addFallbackDataPoint(isAllowed ? "fallback_no_key" : "fallback_rate_limited");
     return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
   }
-  const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(env, callerDict.memoryUserIdInteger, projectString) : "";
+  const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(workerEnvironment, callerDict.memoryUserIdInteger, projectString) : "";
   const jiraIssueString = issueKeyString && callerDict.memoryUserIdInteger
-    ? await env.ACCOUNT.getJiraIssueString(callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
-  const progressIntervalId = setInterval(() => sendProgress(ctx), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
+    ? await workerEnvironment.ACCOUNT.getJiraIssueString(callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
+  const progressIntervalId = setInterval(() => sendProgress(toolCallContext), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getDecidedReplyDict(env, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString },
-      { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch((error) => {
-        console.error("agent:", error.message);
+    const replyDict = await getDecidedReplyDict(workerEnvironment, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, fileDictList, memoryString, jiraIssueString },
+      { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch((agentError) => {
+        console.error("agent:", agentError.message);
         return null;
       });
-    const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(env, callerDict.trialUserIdInteger, replyDict.usage);
+    const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(workerEnvironment, callerDict.trialUserIdInteger, replyDict.usage);
     if (!replyDict?.replyString) {
       addFallbackDataPoint("fallback_error", replyDict?.usage, replyDict?.coverageString);
       return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);
@@ -162,58 +162,58 @@ async function getAnswerString(env, callerDict, ctx, { toolString, messageString
     clearInterval(progressIntervalId);
   }
 
-  function addFallbackDataPoint(outcomeString, usage, walkCoverageString = getNoDecisionCoverageString(env)) {
-    const { coverageString, decisionPathString } = fallbackFindingList ? getRuleCoverageDict(env, fallbackFindingList) : { coverageString: walkCoverageString, decisionPathString: "" };
+  function addFallbackDataPoint(outcomeString, claudeUsageDict, walkCoverageString = getNoDecisionCoverageString(workerEnvironment)) {
+    const { coverageString, decisionPathString } = fallbackFindingList ? getRuleCoverageDict(workerEnvironment, fallbackFindingList) : { coverageString: walkCoverageString, decisionPathString: "" };
     if (callerDict.sessionDict) callerDict.sessionDict.decisionPathString = decisionPathString;
-    addDataPoint(outcomeString, usage, coverageString);
+    addDataPoint(outcomeString, claudeUsageDict, coverageString);
   }
 
   async function rememberAndGetAnswerString(answerString) {
     if (callerDict.sessionDict) callerDict.sessionDict.answerString = answerString;
-    await addMemoryRow(env, callerDict.memoryUserIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString, projectString }).catch(() => {});
+    await addMemoryRow(workerEnvironment, callerDict.memoryUserIdInteger, { toolString, messageString, diffString, answerString, pullRequestUrlString, projectString }).catch(() => {});
     return answerString;
   }
 }
 
-function getCountedToolHandler(env, callerDict, toolString, toolHandler) {
-  return async (argumentDict, ctx) => {
+function getCountedToolHandler(workerEnvironment, callerDict, toolString, toolHandler) {
+  return async (argumentDict, toolCallContext) => {
     const startMillisecondInteger = Date.now();
-    const result = await toolHandler(argumentDict, ctx);
-    addInteractionDataPoint(env, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString: "tool", coverageString: getNoDecisionCoverageString(env), startMillisecondInteger, sessionDict: callerDict.sessionDict });
-    return result;
+    const toolResultDict = await toolHandler(argumentDict, toolCallContext);
+    addInteractionDataPoint(workerEnvironment, { surfaceString: "mcp", toolString, callerString: callerDict.callerString, outcomeString: "tool", coverageString: getNoDecisionCoverageString(workerEnvironment), startMillisecondInteger, sessionDict: callerDict.sessionDict });
+    return toolResultDict;
   };
 }
 
-function getNoDecisionCoverageString(env) {
-  return isGraphWalkOn(env) ? "no_decision" : "";
+function getNoDecisionCoverageString(workerEnvironment) {
+  return isGraphWalkOn(workerEnvironment) ? "no_decision" : "";
 }
 
-function sendProgress(ctx) {
-  const progressToken = ctx.mcpReq._meta?.progressToken;
-  ctx.mcpReq.notify(progressToken === undefined
+function sendProgress(toolCallContext) {
+  const progressToken = toolCallContext.mcpReq._meta?.progressToken;
+  toolCallContext.mcpReq.notify(progressToken === undefined
     ? { method: "notifications/message", params: { level: "info", data: "theboringcode.dev's agent is still reviewing…" } }
     : { method: "notifications/progress", params: { progressToken, progress: Date.now(), message: "theboringcode.dev's agent is still reviewing…" } }).catch(() => {});
 }
 
-async function getResultWithPullRequestMerged(env, callerDict, getResultByDiffAndFileList, pullRequestUrlString, diffString = "", fileDictList = []) {
+async function getResultWithPullRequestMerged(workerEnvironment, callerDict, getResultByDiffAndFileList, pullRequestUrlString, diffString = "", fileDictList = []) {
   if (!pullRequestUrlString) return getResultByDiffAndFileList(diffString, fileDictList);
   try {
-    const pullRequestDict = await getPullRequestDictWithConnectedFallback(env, callerDict, pullRequestUrlString);
+    const pullRequestDict = await getPullRequestDictWithConnectedFallback(workerEnvironment, callerDict, pullRequestUrlString);
     const sentPathList = fileDictList.map((fileDict) => fileDict.pathString);
     return getResultByDiffAndFileList([diffString, pullRequestDict.diffString].filter(Boolean).join("\n"),
       [...fileDictList, ...pullRequestDict.fileDictList.filter((fileDict) => !sentPathList.includes(fileDict.pathString))]);
-  } catch (error) {
-    return getErrorResult(error.message);
+  } catch (pullRequestError) {
+    return getErrorResult(pullRequestError.message);
   }
 }
 
-async function getPullRequestDictWithConnectedFallback(env, callerDict, pullRequestUrlString) {
+async function getPullRequestDictWithConnectedFallback(workerEnvironment, callerDict, pullRequestUrlString) {
   try {
     return await getPullRequestDict(pullRequestUrlString);
   } catch {
     if (!callerDict.userIdInteger) throw new Error(UNCONNECTED_MESSAGE_STRING);
   }
-  const userAccessTokenString = await env.ACCOUNT.getGithubAccessTokenString(callerDict.userIdInteger);
+  const userAccessTokenString = await workerEnvironment.ACCOUNT.getGithubAccessTokenString(callerDict.userIdInteger);
   if (!userAccessTokenString) throw new Error(UNCONNECTED_MESSAGE_STRING);
   try {
     return await getPullRequestDict(pullRequestUrlString, userAccessTokenString);

@@ -94,7 +94,7 @@ t:are_names_added__yes a t:Answer ; t:fromDecision t:are_names_added ; t:order 1
 t:are_names_added__no a t:Answer ; t:fromDecision t:are_names_added ; t:order 2 ; t:key "no" ; rdfs:label "No new names" ; t:next t:nothing_to_fix .
 
 t:is_type_missing a t:Decision ;
-  t:question "Is there a new name that should carry its data type, or its get/set form, and does not?" .
+  t:question "Is there a new name that is a single word or an abbreviation, or that should carry its data type, or its get/set form, and does not?" .
 
 t:is_type_missing__yes a t:Answer ; t:fromDecision t:is_type_missing ; t:order 1 ; t:key "yes" ; rdfs:label "That name breaks the convention" ; t:next t:which_name .
 t:is_type_missing__no a t:Answer ; t:fromDecision t:is_type_missing ; t:order 2 ; t:key "no" ; rdfs:label "Every new name carries it" ; t:next t:is_name_senseless .
@@ -110,9 +110,10 @@ t:which_name__method a t:Answer ; t:fromDecision t:which_name ; t:order 5 ; t:ke
 t:which_name__param a t:Answer ; t:fromDecision t:which_name ; t:order 6 ; t:key "param" ; rdfs:label "A param or constructor" ; t:next t:param_and_constructor_name .
 t:which_name__test a t:Answer ; t:fromDecision t:which_name ; t:order 7 ; t:key "test" ; rdfs:label "A test file or test data" ; t:next t:test_file_name .
 t:which_name__other a t:Answer ; t:fromDecision t:which_name ; t:order 8 ; t:key "other" ; rdfs:label "Any other type, such as a map or an object" ; t:next t:name_tells_what_and_type .
+t:which_name__short a t:Answer ; t:fromDecision t:which_name ; t:order 9 ; t:key "short" ; rdfs:label "Anything, when it is a single word or an abbreviation, such as url or ctx" ; t:next t:no_short_names .
 
 t:is_name_senseless a t:Decision ;
-  t:question "Is there a new name that carries its type but does not tell what it holds, or misleads?" .
+  t:question "Is there a new name that carries its type but does not tell which one it is or what it holds, or misleads?" .
 
 t:is_name_senseless__yes a t:Answer ; t:fromDecision t:is_name_senseless ; t:order 1 ; t:key "yes" ; rdfs:label "That name lacks sense" ; t:next t:long_names_are_fine .
 t:is_name_senseless__no a t:Answer ; t:fromDecision t:is_name_senseless ; t:order 2 ; t:key "no" ; rdfs:label "Every new name makes sense" ; t:next t:nothing_to_fix .
@@ -269,7 +270,8 @@ t:which_naming_topic a t:Decision ;
   t:question "What about the name?" .
 
 t:which_naming_topic__type_or_form a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 1 ; t:key "type_or_form" ; rdfs:label "Which type or form it carries" ; t:next t:which_name .
-t:which_naming_topic__length_or_sense a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 2 ; t:key "length_or_sense" ; rdfs:label "Its length, or whether it makes sense" ; t:next t:long_names_are_fine .
+t:which_naming_topic__length_or_sense a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 2 ; t:key "length_or_sense" ; rdfs:label "Whether it is too long, or makes sense" ; t:next t:long_names_are_fine .
+t:which_naming_topic__too_short a t:Answer ; t:fromDecision t:which_naming_topic ; t:order 3 ; t:key "too_short" ; rdfs:label "Whether it is too short, an abbreviation, or leaves something out" ; t:next t:no_short_names .
 
 t:which_size_topic a t:Decision ;
   t:question "Is it about new code or about changing code?" .

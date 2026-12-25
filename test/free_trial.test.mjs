@@ -12,9 +12,9 @@ test("a reply costs its tokens at Opus 4.8 prices, rounded up, so the trial neve
 });
 
 test("the trial key is given only while trial is left, and the reply that crosses $1.50 says the trial is over", async () => {
-  const env = { TRIAL_ANTHROPIC_API_KEY: TEST_TRIAL_KEY_STRING };
-  assert.equal(getTrialApiKeyString(env, { trial_spent_microdollar: 1499999 }), TEST_TRIAL_KEY_STRING);
-  assert.equal(getTrialApiKeyString(env, { trial_spent_microdollar: 1500000 }), null);
+  const testWorkerEnvironment = { TRIAL_ANTHROPIC_API_KEY: TEST_TRIAL_KEY_STRING };
+  assert.equal(getTrialApiKeyString(testWorkerEnvironment, { trial_spent_microdollar: 1499999 }), TEST_TRIAL_KEY_STRING);
+  assert.equal(getTrialApiKeyString(testWorkerEnvironment, { trial_spent_microdollar: 1500000 }), null);
   assert.equal(getTrialApiKeyString({}, { trial_spent_microdollar: 0 }), null);
   let spentMicrodollarInteger = 1400000;
   const testDb = { prepare: () => ({ bind: (costInteger) => ({ first: async () => ({ trial_spent_microdollar: spentMicrodollarInteger += costInteger }) }) }) };

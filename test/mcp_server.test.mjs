@@ -13,7 +13,7 @@ let agentJiraIssueString;
 let jiraLookupList = [];
 mock.module("../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => null } });
 mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
-mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async (env, { messageString, diffString, fileDictList, memoryString, jiraIssueString }) => {
+mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async (workerEnvironment, { messageString, diffString, fileDictList, memoryString, jiraIssueString }) => {
   agentCallDict = { diffString, fileDictList };
   agentMessageString = messageString;
   agentMemoryString = memoryString;
@@ -36,20 +36,20 @@ mock.module("../src/agent/github_pull_request.js", { namedExports: { PULL_REQUES
 } } });
 const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 
-const { testDatabase, DB } = getSqliteD1Dict();
+const { testDatabase, DB: testDatabaseBinding } = getSqliteD1Dict();
 const getAccountDict = (userIdInteger) => ({ userIdInteger, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null });
-const env = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB, ACCOUNT: { getGithubAccessTokenString, getJiraIssueString } };
+const testWorkerEnvironment = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB: testDatabaseBinding, ACCOUNT: { getGithubAccessTokenString, getJiraIssueString } };
 
 async function getConnectedClient(accountDict = null) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });
-  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("https://theboringcode.dev/mcp"), { fetch: (url, init) => getMcpResponse(new Request(url, init), env, accountDict) }));
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL("https://theboringcode.dev/mcp"), { fetch: (requestUrl, requestOptionsDict) => getMcpResponse(new Request(requestUrl, requestOptionsDict), testWorkerEnvironment, accountDict) }));
   return mcpClient;
 }
 
 test("review_code_changes with only a pullRequestUrl sends the pull request's diff and files to the agent", async () => {
   const mcpClient = await getConnectedClient();
-  const result = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/12" } });
-  assert.equal(result.content[0].text, "Reviewed.");
+  const toolResultDict = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/12" } });
+  assert.equal(toolResultDict.content[0].text, "Reviewed.");
   assert.deepEqual(agentCallDict, { diffString: "pr diff", fileDictList: [{ pathString: "a.js", contentString: "from pr" }, { pathString: "b.js", contentString: "from pr" }] });
   await mcpClient.close();
 });
@@ -77,9 +77,9 @@ test("an anonymous or unconnected caller is told to connect GitHub when the publ
   for (const accountDict of [undefined, { userIdInteger: 2, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null }]) {
     tokenStringList = [];
     const mcpClient = await getConnectedClient(accountDict);
-    const result = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /connect GitHub on https:\/\/theboringcode\.dev\/account/);
+    const toolResultDict = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
+    assert.equal(toolResultDict.isError, true);
+    assert.match(toolResultDict.content[0].text, /connect GitHub on https:\/\/theboringcode\.dev\/account/);
     assert.deepEqual(tokenStringList, [undefined]);
     await mcpClient.close();
   }
@@ -109,9 +109,9 @@ test("a connected caller reads the public way first and falls back to their own 
 test("a token endpoint failure while the user token is refreshed is the tool error", async () => {
   tokenStringList = [];
   const mcpClient = await getConnectedClient({ userIdInteger: 3, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null });
-  const result = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
-  assert.equal(result.isError, true);
-  assert.equal(result.content[0].text, "GitHub could not refresh your token right now; try again.");
+  const toolResultDict = await mcpClient.callTool({ name: "review_code_changes", arguments: { pullRequestUrl: "https://github.com/octo/repo/pull/7" } });
+  assert.equal(toolResultDict.isError, true);
+  assert.equal(toolResultDict.content[0].text, "GitHub could not refresh your token right now; try again.");
   await mcpClient.close();
 });
 
@@ -157,8 +157,8 @@ test("a user's two projects keep separate memory; a pullRequestUrl's owner/repo 
 
 test("a `project` with markup is an error result and writes no memory row", async () => {
   const mcpClient = await getConnectedClient(getAccountDict(10));
-  const result = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Hi", project: 'a"><x' } });
-  assert.equal(result.isError, true);
+  const toolResultDict = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "Hi", project: 'a"><x' } });
+  assert.equal(toolResultDict.isError, true);
   assert.equal(testDatabase.prepare("SELECT COUNT(*) AS rowCount FROM tbc_memory WHERE user_id = 10").get().rowCount, 0);
   await mcpClient.close();
 });
@@ -185,7 +185,7 @@ test("the story reaches the agent only for a signed-in caller who connected Jira
   await connectedClient.callTool({ name: "review_code_changes", arguments: { diff: "d", issueKey: "IC-404" } });
   assert.equal(agentJiraIssueString, "(IC-404 could not be read: connect Jira on https://theboringcode.dev/account, or the story is not on a connected site)");
   jiraLookupList.pop();
-  const invalidResult = await connectedClient.callTool({ name: "review_code_changes", arguments: { diff: "d", issueKey: "ic-26" } }).catch((error) => ({ isError: true, content: [{ text: error.message }] }));
+  const invalidResult = await connectedClient.callTool({ name: "review_code_changes", arguments: { diff: "d", issueKey: "ic-26" } }).catch((toolCallError) => ({ isError: true, content: [{ text: toolCallError.message }] }));
   assert.equal(invalidResult.isError, true);
   assert.equal(jiraLookupList.length, 2);
   await connectedClient.close();

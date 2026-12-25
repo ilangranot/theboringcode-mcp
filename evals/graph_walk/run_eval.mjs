@@ -44,11 +44,11 @@ async function getResultDict({ caseString, wayString, runInteger }) {
   const { jiraIssueString, expectedProblemList, messageString = "Review my changes." } = getCaseDict(caseString);
   const startMillisecondInteger = Date.now();
   try {
-    const { replyString, usage, coverageString, gapStringList = [], decisionPathString } = await WAY_DICT[wayString]({ messageString, ...getChangeDict(caseString), jiraIssueString,
+    const { replyString, usage: claudeUsageDict, coverageString, gapStringList = [], decisionPathString } = await WAY_DICT[wayString]({ messageString, ...getChangeDict(caseString), jiraIssueString,
       apiKeyString: process.env.ANTHROPIC_API_KEY ?? "claude-cli", effortString: "low" });
-    return { caseString, wayString, runInteger, ...getGradeDict(replyString, expectedProblemList), secondNumber: (Date.now() - startMillisecondInteger) / 1000, usage, coverageString, gapStringList, decisionPathString, replyString };
-  } catch (error) {
-    return { caseString, wayString, runInteger, errorString: error.message };
+    return { caseString, wayString, runInteger, ...getGradeDict(replyString, expectedProblemList), secondNumber: (Date.now() - startMillisecondInteger) / 1000, usage: claudeUsageDict, coverageString, gapStringList, decisionPathString, replyString };
+  } catch (reviewError) {
+    return { caseString, wayString, runInteger, errorString: reviewError.message };
   }
 }
 
@@ -59,17 +59,17 @@ function getCaseDict(caseString) {
 function getChangeDict(caseString) {
   const caseDirString = join(CASES_DIR_STRING, caseString);
   const afterDirString = join(caseDirString, "after");
-  const fileDictList = readdirSync(afterDirString, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && entry.name !== ".gitkeep")
-    .map((entry) => join(entry.parentPath, entry.name)).map((pathString) => ({ pathString: pathString.slice(afterDirString.length + 1), contentString: readFileSync(pathString, "utf8") }));
+  const fileDictList = readdirSync(afterDirString, { recursive: true, withFileTypes: true }).filter((directoryEntry) => directoryEntry.isFile() && directoryEntry.name !== ".gitkeep")
+    .map((directoryEntry) => join(directoryEntry.parentPath, directoryEntry.name)).map((pathString) => ({ pathString: pathString.slice(afterDirString.length + 1), contentString: readFileSync(pathString, "utf8") }));
   return { diffString: getDiffString(caseDirString), fileDictList };
 }
 
 function getDiffString(caseDirString) {
   try {
     return execFileSync("git", ["diff", "--no-index", "--no-prefix", "before", "after"], { cwd: caseDirString, encoding: "utf8" });
-  } catch ({ stdout }) {
+  } catch ({ stdout: commandOutputString }) {
     // git diff --no-index exits 1 when there are differences.
-    return stdout.split(/^(?=diff --git )/m).filter((partString) => !partString.includes(".gitkeep")).join("").replace(/(^|\s)before\//gm, "$1a/").replace(/(^|\s)after\//gm, "$1b/");
+    return commandOutputString.split(/^(?=diff --git )/m).filter((partString) => !partString.includes(".gitkeep")).join("").replace(/(^|\s)before\//gm, "$1a/").replace(/(^|\s)after\//gm, "$1b/");
   }
 }
 
@@ -81,7 +81,7 @@ function getReportString(caseStringList, resultDictList, runCountInteger) {
     const getAverageString = (getNumber) => (runList.length ? (runList.reduce((sumNumber, runDict) => sumNumber + getNumber(runDict), 0) / runList.length).toFixed(1) : "-");
     const plantedInteger = runList.reduce((sumInteger, runDict) => sumInteger + getCaseDict(runDict.caseString).expectedProblemList.length, 0);
     const consistencyNumberList = (caseString ? [caseString] : caseStringList).map((oneCaseString) => getConsistencyNumber(runList.filter((runDict) => runDict.caseString === oneCaseString).map(({ locationList }) => locationList))).filter((consistencyNumber) => !Number.isNaN(consistencyNumber));
-    lineList.push(`| ${caseString ?? "**all**"} | ${wayString} | ${runList.reduce((sumInteger, { foundIdList }) => sumInteger + foundIdList.length, 0)}/${plantedInteger} | ${getAverageString(({ extraFindingList }) => extraFindingList.length)} | ${runList.filter(({ isClean }) => isClean).length}/${runList.length} | ${(consistencyNumberList.reduce((sumNumber, consistencyNumber) => sumNumber + consistencyNumber, 0) / consistencyNumberList.length).toFixed(2)} | ${getAverageString(({ usage }) => usage.output_tokens)} | ${getAverageString(({ secondNumber }) => secondNumber)} | ${runList.filter(({ coverageString }) => coverageString === "gap").length} | ${allRunList.length - runList.length} |`);
+    lineList.push(`| ${caseString ?? "**all**"} | ${wayString} | ${runList.reduce((sumInteger, { foundIdList }) => sumInteger + foundIdList.length, 0)}/${plantedInteger} | ${getAverageString(({ extraFindingList }) => extraFindingList.length)} | ${runList.filter(({ isClean }) => isClean).length}/${runList.length} | ${(consistencyNumberList.reduce((sumNumber, consistencyNumber) => sumNumber + consistencyNumber, 0) / consistencyNumberList.length).toFixed(2)} | ${getAverageString(({ usage: claudeUsageDict }) => claudeUsageDict.output_tokens)} | ${getAverageString(({ secondNumber }) => secondNumber)} | ${runList.filter(({ coverageString }) => coverageString === "gap").length} | ${allRunList.length - runList.length} |`);
   }));
   return `${lineList.join("\n")}\n`;
 }

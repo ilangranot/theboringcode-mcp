@@ -9,51 +9,51 @@ import { getLoggedResponse } from "./session_log/session_log.js";
 const ACCOUNT_MCP_PATH_STRING = "/mcp/account";
 const accountMcpServerDict = {};
 const ROUTE_HANDLER_DICT = {
-  "/mcp": async (request, env, ctx) => getMcpResponse(request, await getAnonymousEnv(env), null, ctx.sessionDict),
-  "/review": (request, env, ctx) => getReviewResponse(request, env, ctx.sessionDict),
+  "/mcp": async (request, workerEnvironment, executionContext) => getMcpResponse(request, await getAnonymousEnv(workerEnvironment), null, executionContext.sessionDict),
+  "/review": (request, workerEnvironment, executionContext) => getReviewResponse(request, workerEnvironment, executionContext.sessionDict),
   [ACCOUNT_MCP_PATH_STRING]: getAccountMcpServerResponse,
   [`/.well-known/oauth-protected-resource${ACCOUNT_MCP_PATH_STRING}`]: getAccountMcpServerResponse,
-  "/": (request, env) => Response.redirect(env.SITE_ORIGIN, 302),
+  "/": (request, workerEnvironment) => Response.redirect(workerEnvironment.SITE_ORIGIN, 302),
 };
 
 export default {
-  async fetch(request, env, ctx) {
-    const response = await getLoggedResponse(request, env, ctx, {
-      getResponse: () => getRoutedResponse(request, env, ctx),
-      getVisitorDict: () => getVisitorDict(request, env, ctx),
+  async fetch(request, workerEnvironment, executionContext) {
+    const resultResponse = await getLoggedResponse(request, workerEnvironment, executionContext, {
+      getResponse: () => getRoutedResponse(request, workerEnvironment, executionContext),
+      getVisitorDict: () => getVisitorDict(request, workerEnvironment, executionContext),
     });
-    const unindexedResponse = new Response(response.body, response);
+    const unindexedResponse = new Response(resultResponse.body, resultResponse);
     unindexedResponse.headers.set("X-Robots-Tag", "noindex, nofollow");
     return unindexedResponse;
   },
 };
 
-function getRoutedResponse(request, env, ctx) {
-  const url = new URL(request.url);
-  if (isUnencryptedRequest(url, env)) return getHttpsRedirectResponse(url);
-  const routeHandler = ROUTE_HANDLER_DICT[url.pathname];
-  return routeHandler ? routeHandler(request, env, ctx) : new Response("Not found. The MCP server is at /mcp.\n", { status: 404 });
+function getRoutedResponse(request, workerEnvironment, executionContext) {
+  const requestUrl = new URL(request.url);
+  if (isUnencryptedRequest(requestUrl, workerEnvironment)) return getHttpsRedirectResponse(requestUrl);
+  const routeHandler = ROUTE_HANDLER_DICT[requestUrl.pathname];
+  return routeHandler ? routeHandler(request, workerEnvironment, executionContext) : new Response("Not found. The MCP server is at /mcp.\n", { status: 404 });
 }
 
-function isUnencryptedRequest(url, env) {
-  return url.protocol === "http:" && url.host === new URL(env.MCP_ORIGIN).host;
+function isUnencryptedRequest(requestUrl, workerEnvironment) {
+  return requestUrl.protocol === "http:" && requestUrl.host === new URL(workerEnvironment.MCP_ORIGIN).host;
 }
 
-function getHttpsRedirectResponse(url) {
-  const httpsUrl = new URL(url);
+function getHttpsRedirectResponse(requestUrl) {
+  const httpsUrl = new URL(requestUrl);
   httpsUrl.protocol = "https:";
   // 308, not 301: the client repeats its POST as a POST.
   return Response.redirect(httpsUrl.toString(), 308);
 }
 
-async function getAnonymousEnv(env) {
-  return { ...env, ANTHROPIC_API_KEY: await env.ACCOUNT.getAnonymousApiKeyString() };
+async function getAnonymousEnv(workerEnvironment) {
+  return { ...workerEnvironment, ANTHROPIC_API_KEY: await workerEnvironment.ACCOUNT.getAnonymousApiKeyString() };
 }
 
-function getAccountMcpServerResponse(request, env, ctx) {
+function getAccountMcpServerResponse(request, workerEnvironment, executionContext) {
   const originString = new URL(request.url).origin;
-  if (![env.MCP_ORIGIN, env.SITE_ORIGIN].includes(originString)) return new Response("Not found.\n", { status: 404 });
-  return getAccountMcpServer(originString, env.SITE_ORIGIN).fetch(request, env, ctx);
+  if (![workerEnvironment.MCP_ORIGIN, workerEnvironment.SITE_ORIGIN].includes(originString)) return new Response("Not found.\n", { status: 404 });
+  return getAccountMcpServer(originString, workerEnvironment.SITE_ORIGIN).fetch(request, workerEnvironment, executionContext);
 }
 
 function getAccountMcpServer(originString, siteOriginString) {
@@ -65,19 +65,19 @@ function getAccountMcpServer(originString, siteOriginString) {
   });
 }
 
-function getTokenValidator(env) {
-  return (resourceString, tokenString) => env.ACCOUNT.validateToken(resourceString, tokenString);
+function getTokenValidator(workerEnvironment) {
+  return (resourceString, tokenString) => workerEnvironment.ACCOUNT.validateToken(resourceString, tokenString);
 }
 
-async function getAccountMcpResponse(request, env, ctx) {
-  const accountDict = await env.ACCOUNT.getAccountDict(ctx.props.userIdInteger);
+async function getAccountMcpResponse(request, workerEnvironment, executionContext) {
+  const accountDict = await workerEnvironment.ACCOUNT.getAccountDict(executionContext.props.userIdInteger);
   if (!accountDict) return new Response("This account was deleted. Connect again.", { status: 401 });
-  return getMcpResponse(request, env, accountDict, ctx.sessionDict);
+  return getMcpResponse(request, workerEnvironment, accountDict, executionContext.sessionDict);
 }
 
-async function getVisitorDict(request, env, ctx) {
-  const userIdInteger = ctx.props?.userIdInteger ?? null;
+async function getVisitorDict(request, workerEnvironment, executionContext) {
+  const userIdInteger = executionContext.props?.userIdInteger ?? null;
   // The body was already read, so a bodiless copy carries the headers over.
   const headerOnlyRequest = new Request(request.url, { headers: request.headers });
-  return { userIdInteger, visitorKeyString: await env.ACCOUNT.getVisitorKeyString(headerOnlyRequest, userIdInteger) };
+  return { userIdInteger, visitorKeyString: await workerEnvironment.ACCOUNT.getVisitorKeyString(headerOnlyRequest, userIdInteger) };
 }

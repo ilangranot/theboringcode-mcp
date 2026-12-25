@@ -26,57 +26,57 @@ export function getReceivedPromptString(messageString, diffString = "") {
 /**
  * Keeps a prompt and its answer for 30 days.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {{sessionLogIdInteger: number, createdAtString: string, userIdInteger: number|null, promptString: string, answerString?: string}} promptDict the prompt, when it came, the signed-in user if any, its session_log row, and TBC's answer if it gave one, of which 8,000 characters are kept
  * @returns {Promise<void>}
  */
-export async function addReceivedPromptRow(env, { sessionLogIdInteger, createdAtString, userIdInteger, promptString, answerString }) {
-  await getReceivedPromptSchemaReadyPromise(env);
-  await env.DB.prepare("INSERT INTO received_prompt (session_log_id, created_at, user_id, prompt, answer) VALUES (?, ?, ?, ?, ?)")
+export async function addReceivedPromptRow(workerEnvironment, { sessionLogIdInteger, createdAtString, userIdInteger, promptString, answerString }) {
+  await getReceivedPromptSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("INSERT INTO received_prompt (session_log_id, created_at, user_id, prompt, answer) VALUES (?, ?, ?, ?, ?)")
     .bind(sessionLogIdInteger, createdAtString, userIdInteger, promptString, answerString?.slice(0, MAX_ANSWER_CHARACTER_INTEGER) ?? null).run();
 }
 
 /**
  * Deletes a user's prompts and their answers.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @param {number} userIdInteger the signed-in user's id
  * @returns {Promise<void>}
  */
-export async function deleteReceivedPromptsByUserId(env, userIdInteger) {
-  await getReceivedPromptSchemaReadyPromise(env);
-  await env.DB.prepare("DELETE FROM received_prompt WHERE user_id = ?").bind(userIdInteger).run();
+export async function deleteReceivedPromptsByUserId(workerEnvironment, userIdInteger) {
+  await getReceivedPromptSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("DELETE FROM received_prompt WHERE user_id = ?").bind(userIdInteger).run();
 }
 
 /**
  * Deletes every prompt older than 30 days, with its answer.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @returns {Promise<void>}
  */
-export async function deleteExpiredReceivedPrompts(env) {
-  await getReceivedPromptSchemaReadyPromise(env);
-  await env.DB.prepare("DELETE FROM received_prompt WHERE created_at <= ?").bind(new Date(Date.now() - EXPIRY_MILLISECOND_INTEGER).toISOString()).run();
+export async function deleteExpiredReceivedPrompts(workerEnvironment) {
+  await getReceivedPromptSchemaReadyPromise(workerEnvironment);
+  await workerEnvironment.DB.prepare("DELETE FROM received_prompt WHERE created_at <= ?").bind(new Date(Date.now() - EXPIRY_MILLISECOND_INTEGER).toISOString()).run();
 }
 
 /**
  * Makes sure the received_prompt table exists, with its answer column, once per Worker instance.
  *
- * @param {object} env Worker env with DB
+ * @param {object} workerEnvironment Worker env with DB
  * @returns {Promise<void>} resolves when the table is ready
  * @throws {Error} when D1 refuses a statement; the next call tries again
  */
-export function getReceivedPromptSchemaReadyPromise(env) {
-  schemaPromise ??= addSchema(env).catch((error) => { schemaPromise = null; throw error; });
+export function getReceivedPromptSchemaReadyPromise(workerEnvironment) {
+  schemaPromise ??= addSchema(workerEnvironment).catch((schemaError) => { schemaPromise = null; throw schemaError; });
   return schemaPromise;
 }
 
-async function addSchema(env) {
-  await env.DB.batch(SCHEMA_STATEMENT_LIST.map((statementString) => env.DB.prepare(statementString)));
+async function addSchema(workerEnvironment) {
+  await workerEnvironment.DB.batch(SCHEMA_STATEMENT_LIST.map((statementString) => workerEnvironment.DB.prepare(statementString)));
   try {
-    await env.DB.prepare(ANSWER_COLUMN_STATEMENT_STRING).run();
-  } catch (error) {
-    if (!/duplicate column/i.test(error.message)) throw error;
+    await workerEnvironment.DB.prepare(ANSWER_COLUMN_STATEMENT_STRING).run();
+  } catch (schemaError) {
+    if (!/duplicate column/i.test(schemaError.message)) throw schemaError;
   }
 }
 

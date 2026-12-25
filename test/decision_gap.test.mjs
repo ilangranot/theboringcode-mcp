@@ -13,9 +13,9 @@ const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 const { addDecisionGapRowList, deleteDecisionGapsByUserId, unlinkExpiredDecisionGaps } = await import("../src/decisions/decision_gap.js");
 
 const SITE_ORIGIN_STRING = "https://theboringcode.dev";
-const { testDatabase, DB } = getSqliteD1Dict();
+const { testDatabase, DB: testDatabaseBinding } = getSqliteD1Dict();
 const dataPointList = [];
-const getEnv = (graphWalkString) => ({ DB, GRAPH_WALK: graphWalkString, ANTHROPIC_API_KEY: "sk-ant-test-key", AGENT_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) } });
+const getEnv = (graphWalkString) => ({ DB: testDatabaseBinding, GRAPH_WALK: graphWalkString, ANTHROPIC_API_KEY: "sk-ant-test-key", AGENT_ANALYTICS: { writeDataPoint: (dataPoint) => dataPointList.push(dataPoint) } });
 
 afterEach(() => mock.restoreAll());
 
@@ -23,12 +23,12 @@ test("with the switch on, a question whose walk fails twice gets no answer and i
   const sessionDict = {};
   mock.method(globalThis, "fetch", async () => Response.json({ content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn", usage: {} }));
   const mcpClient = await getConnectedClient("on", sessionDict);
-  const result = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "my secret question" } });
-  assert.match(result.content[0].text, /^theboringcode\.dev's agent can't talk right now/);
+  const toolResultDict = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "my secret question" } });
+  assert.match(toolResultDict.content[0].text, /^theboringcode\.dev's agent can't talk right now/);
   assert.equal(dataPointList.at(-1).blobs[5], "gap");
-  assert.deepEqual([sessionDict.promptString, sessionDict.answerString], ["my secret question", result.content[0].text]);
-  const { tool, decision, user_id: userIdInteger } = testDatabase.prepare("SELECT * FROM decision_gap").get();
-  assert.deepEqual([tool, decision, userIdInteger], ["talk_to_theboringcode", "no valid walk: the answer is not JSON.", null]);
+  assert.deepEqual([sessionDict.promptString, sessionDict.answerString], ["my secret question", toolResultDict.content[0].text]);
+  const { tool: toolString, decision: decisionString, user_id: userIdInteger } = testDatabase.prepare("SELECT * FROM decision_gap").get();
+  assert.deepEqual([toolString, decisionString, userIdInteger], ["talk_to_theboringcode", "no valid walk: the answer is not JSON.", null]);
   await mcpClient.callTool({ name: "list_principles", arguments: {} });
   assert.equal(dataPointList.at(-1).blobs[5], "no_decision");
   await mcpClient.close();
@@ -37,10 +37,10 @@ test("with the switch on, a question whose walk fails twice gets no answer and i
 test("a review the rate limit stops is decided by the rules, with the findings' paths and the diff's size logged, never the code", async () => {
   const sessionDict = {};
   const mcpClient = await getConnectedClient("on", sessionDict, { AGENT_RATE_LIMITER: { limit: async () => ({ success: false }) } });
-  const result = await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" } });
+  const toolResultDict = await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" } });
   assert.deepEqual([sessionDict.coverageString, sessionDict.decisionPathString, sessionDict.promptString],
     ["rules", "naming_tree: are_names_added=yes > is_type_missing=yes > which_name=boolean > boolean_name", "Review my changes.\n[diff: 1 file, +1 −0]"]);
-  assert.equal(sessionDict.answerString, result.content[0].text);
+  assert.equal(sessionDict.answerString, toolResultDict.content[0].text);
   await mcpClient.close();
 });
 
@@ -81,7 +81,7 @@ test("deleting a user's gaps leaves everyone else's, and a gap older than 30 day
 
 async function getConnectedClient(graphWalkString, sessionDict, extraEnvDict = {}) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });
-  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${SITE_ORIGIN_STRING}/mcp`), { fetch: (url, init) => getMcpResponse(new Request(url, init), { ...getEnv(graphWalkString), ...extraEnvDict }, null, sessionDict) }));
+  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${SITE_ORIGIN_STRING}/mcp`), { fetch: (requestUrl, requestOptionsDict) => getMcpResponse(new Request(requestUrl, requestOptionsDict), { ...getEnv(graphWalkString), ...extraEnvDict }, null, sessionDict) }));
   return mcpClient;
 }
 
