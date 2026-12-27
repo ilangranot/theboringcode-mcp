@@ -29,7 +29,7 @@ const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
   ],
 };
 
-// Every name a line declares, whatever its type. One lower-case or upper-case word is a short name; a capitalized one is a class or a component.
+// Every name a line declares, whatever its type. One bare lower-case or upper-case word does not describe its ADT; a capitalized one is a class or a component.
 const DECLARED_NAME_REGEX_BY_LANGUAGE_DICT = {
   python: /^\s*(?:for\s+)?([A-Za-z]\w*)\s*(?::[^=]+)?(?:=(?!=)|in\b)/g,
   javascript: /\b(?:const|let|var)\s+([A-Za-z$][\w$]*)\s*(?:=|:|;|of\b|in\b)/g,
@@ -102,7 +102,7 @@ function getNamingFindingList(addedFileDict, languageString) {
 
 function getShortNameFindingList(addedFileDict, addedLine, unreportedNameList) {
   return unreportedNameList.map((nameString) => getFinding(addedFileDict, addedLine, "naming",
-    `\`${nameString}\` is too short: say which one it is, what it holds and its data type (requestUrl / request_url)`, SHORT_NAME_PATH_STRING));
+    `\`${nameString}\` does not describe its ADT: name the data structure it holds and which one it is (requestUrl / request_url)`, SHORT_NAME_PATH_STRING));
 }
 
 function getDeclaredShortNameList(codeString, languageString) {

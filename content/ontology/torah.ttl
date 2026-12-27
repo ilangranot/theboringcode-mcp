@@ -62,10 +62,10 @@ t:naming a t:Principle ;
   t:title "Naming" .
 
 t:name_tells_what_and_type a t:Statement ;
-  rdfs:label "A name tells what and which type" ;
+  rdfs:label "A name describes its ADT" ;
   t:partOf t:naming ;
   t:order 1 ;
-  t:text "Naming is of most importance. A name tells you what it holds and what data type it is." .
+  t:text "THE MAIN RULE: A NAME DESCRIBES ITS UNDERLYING ADT (abstract data type). The data structure is the core. A name is nothing by itself: it is only an instance or a holder of a data structure, so it tells you which data structure that is, and which one of them it holds: `requestUrl` is a `URL`, the one of the request." .
 
 t:list_name a t:Rule ;
   rdfs:label "List: someDataTypeList" ;
@@ -122,13 +122,13 @@ t:long_names_are_fine a t:Statement ;
   rdfs:label "Long names are fine" ;
   t:partOf t:naming ;
   t:order 10 ;
-  t:text "Long naming is NOT a problem. Missing data type, logic and sense IS a problem." .
+  t:text "Length is NOT a problem. Missing the ADT, logic and sense IS a problem." .
 
 t:no_short_names a t:Rule ;
   rdfs:label "No short names" ;
   t:partOf t:naming ;
   t:order 11 ;
-  t:text "NO SHORT NAMES. A name includes everything it can: which one it is, what it holds and its data type. Not `url` but `requestUrl`, not `response` but `resultResponse`, not `ctx` but `executionContext`. One word is never enough, and neither is an abbreviation." .
+  t:text "NO SHORT NAMES. A name includes everything it can about its ADT. The problem with `url`, `response` and `ctx` is not their length: they do not describe what they hold. `requestUrl`, `resultResponse` and `executionContext` do." .
 
 t:minimal_loc a t:Principle ;
   t:order 2 ;

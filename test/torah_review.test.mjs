@@ -50,7 +50,7 @@ test("JavaScript/TypeScript and Java naming are checked; unknown file types are 
   assert.deepEqual(getReviewFindingList(getNewFileDiffString("notes.md", ["paid = False"])), []);
 });
 
-test("a name that is one word or an abbreviation is too short, in every language; a name that says which, what and type is not", () => {
+test("one bare word or an abbreviation does not describe its ADT, in every language; a name that says which data structure and which one does", () => {
   const getShortNameList = (fileString, lineList) => getReviewFindingList(getNewFileDiffString(fileString, lineList))
     .filter(({ pathString }) => pathString.endsWith("no_short_names")).map(({ messageString }) => messageString.split("`")[1]);
   assert.deepEqual(getShortNameList("site.js", ["const url = new URL(request.url);", "let ctx = getContext();", "const APEX = getDomain();", "for (const row of rowList) {}", "const requestUrl = new URL(request.url);", "url = null;"]), ["url", "ctx", "APEX", "row"]);
@@ -58,7 +58,7 @@ test("a name that is one word or an abbreviation is too short, in every language
   assert.deepEqual(getShortNameList("App.java", ["    Invoice invoice = getInvoice();", "    for (int i = 0; i < 3; i++) {", "    Invoice unpaidInvoice = getInvoice();"]), ["invoice", "i"]);
 });
 
-test("a short name that also misses its type is reported once, with the type to add", () => {
+test("a bare word whose type is known is reported once, with the type to add", () => {
   assert.deepEqual(getReviewFindingList(getNewFileDiffString("invoices.py", ["rows = []"])).map(({ messageString }) => messageString.split(":")[0]), ["`rows` holds a list"]);
 });
 

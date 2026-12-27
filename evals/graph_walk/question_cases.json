@@ -15,7 +15,7 @@
   },
   {
     "idString": "short_name",
-    "messageString": "Is url too short a name for the URL of the incoming request?",
+    "messageString": "Is url enough of a name for the URL of the incoming request?",
     "patternString": "requestUrl",
     "leafIdString": "no_short_names",
     "isGapExpected": false
