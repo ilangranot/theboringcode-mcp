@@ -184,7 +184,7 @@ function getReviewString(walkDictList, uncoveredDecisionList) {
   const getLineList = (outcomeString) => walkDictList.filter((walkDict) => walkDict.outcomeString === outcomeString).map(getWalkLineString);
   const [findingLineList, stepLineList, askLineList, noteLineList] = ["finding", "step", "ask", "note"].map(getLineList);
   const isClean = !findingLineList.length && !askLineList.length;
-  const lineList = isClean ? ["Clean: every decision tree ends with nothing to fix.", ...stepLineList.map(getNumberedString)] : findingLineList.map(getNumberedString);
+  const lineList = isClean ? [`Clean: every decision tree ends with nothing to fix.${stepLineList.length ? " Steps still open, for your user to decide:" : ""}`, ...stepLineList.map(getNumberedString)] : findingLineList.map(getNumberedString);
   if (askLineList.length) lineList.push("To be sure, call again with:", ...askLineList.map((lineString) => `- ${lineString}`));
   const gapLineList = uncoveredDecisionList.length ? [`(not judged, the decision graph has no decision for it yet: ${uncoveredDecisionList.join("; ")})`] : [];
   return [...lineList, ...noteLineList, ...gapLineList, `Decided on the graph in ${walkDictList.length} walks: ${SITE_URL_STRING}/ontology/decisions.ttl`].join("\n");
