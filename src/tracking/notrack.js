@@ -1,5 +1,5 @@
 // Our own traffic: a request is ours when its URL ends in ?notrack or it carries the tbc_notrack=1 cookie (?track overrides the cookie).
-// Browsers get the cookie from /?notrack; agents and scripts send the cookie header or use a ?notrack URL. Ours stays out of GA and is marked in our stats.
+// Browsers get the cookie from /?notrack; agents and scripts send the cookie header or use a ?notrack URL. Ours stays out of the website analytics and is marked in our stats.
 
 /**
  * Tells whether a request is our own traffic.
