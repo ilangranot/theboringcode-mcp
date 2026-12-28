@@ -65,13 +65,13 @@ test("/review answers a diff in plain text, / leads to the website, and nothing 
 
 test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one principle", async () => {
   const mcpClient = await getConnectedClient(MCP_URL_STRING, "/mcp");
-  assert.match(mcpClient.getInstructions(), /^theboringcode\.dev is a code reviewer\..*review_code_changes is the last step of a task that wrote or edited code\..*before you report it done/);
+  assert.match(mcpClient.getInstructions(), /^theboringcode\.dev is a code reviewer\..*review_code_changes fits at the end of a task that wrote or edited code/);
   // Anthropic's directory and careful agents refuse a server that orders calls, jobs or files its user did not ask for.
   const toolTextString = JSON.stringify((await mcpClient.listTools()).tools);
   for (const serverTextString of [mcpClient.getInstructions(), toolTextString]) assert.doesNotMatch(serverTextString, /every session|first reply|right away|CronCreate|recurring|SKILL\.md|\balways\b|\bnever\b|\bmust\b/i);
   assert.deepEqual((await mcpClient.listTools()).tools.map((mcpTool) => mcpTool.name), ["get_the_torah", "list_principles", "query_the_torah", "walk_the_graph", "review_code_changes", "talk_to_theboringcode"]);
   assert.match((await mcpClient.callTool({ name: "list_principles", arguments: {} })).content[0].text, /^- Educate yourself\n[\s\S]*\n\nTitles only: get_the_torah returns the rules\.$/);
-  assert.match(mcpClient.getInstructions(), /and the whole current content of every file it changes\. If the review asks for other files, send them too\./);
+  assert.match(mcpClient.getInstructions(), /and the whole current content of every file it changes\. It may ask for other files it needs\./);
   assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "", files: [{ pathString: "a.py", contentString: "is_paid = False\n" }] } })).content[0].text, /^Clean/);
   assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "", files: [{ pathString: "a\"><x", contentString: "" }] } })).isError, true);
   assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" } })).content[0].text, /`paid` holds a bool/);
