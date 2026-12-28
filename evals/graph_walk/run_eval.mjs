@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mock } from "node:test";
 import { getValidTorahStore } from "../../scripts/ontology/torah_graph.mjs";
+import { getWholeTorahMarkdownString } from "../../src/agent/torah_markdown.js";
 import { getClaudeCliResponse } from "./claude_cli_fetch.mjs";
 import { getConsistencyNumber, getGradeDict } from "./grade_review.mjs";
 
@@ -13,7 +14,7 @@ const CASES_DIR_STRING = join(EVAL_DIR_STRING, "cases");
 const PARALLEL_CALL_INTEGER = 8;
 const torahStore = await getValidTorahStore();
 mock.module("../../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => torahStore } });
-mock.module("../../src/agent/torah_source.js", { namedExports: { getTorahMarkdownString: async () => readFileSync(join(EVAL_DIR_STRING, "../../public/the_torah.md"), "utf8") } });
+mock.module("../../src/agent/torah_source.js", { namedExports: { getTorahMarkdownString: async () => getWholeTorahMarkdownString(torahStore) } });
 const { getAgentReplyDict } = await import("../../src/agent/torah_agent.js");
 const { getGraphReplyDict } = await import("../../src/decisions/graph_agent.js");
 const WAY_DICT = { today: (requestDict) => getAgentReplyDict({}, requestDict), graph: (requestDict) => getGraphReplyDict({}, "review_code_changes", requestDict) };

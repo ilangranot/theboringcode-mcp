@@ -1,5 +1,7 @@
-// Builds ./public, which only this Worker reads: the Torah's Markdown and its graph.
-import { writeTorahFiles } from "./ontology/torah_files.mjs";
+// Checks the Torah graph, then copies it to ./public, which only this Worker reads. The Torah's Markdown is rendered from it on request.
+import { cpSync } from "node:fs";
+import { getValidTorahStore, ONTOLOGY_DIR_STRING } from "./ontology/torah_graph.mjs";
 
-const principleMarkdownList = await writeTorahFiles("public");
-console.log(`built the_torah.md (${principleMarkdownList.length} principles) and the ontology`);
+await getValidTorahStore();
+cpSync(ONTOLOGY_DIR_STRING, "public/ontology", { recursive: true });
+console.log("built the ontology");

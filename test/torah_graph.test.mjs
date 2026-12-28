@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import oxigraph from "oxigraph";
-import { getValidTorahStore, getPrincipleMarkdownList, validateTorahStore } from "../scripts/ontology/torah_graph.mjs";
+import { getValidTorahStore, validateTorahStore } from "../scripts/ontology/torah_graph.mjs";
+import { getPrincipleMarkdownList } from "../src/agent/torah_markdown.js";
 
 const PREFIX_STRING = "@prefix t: <https://theboringcode.dev/ontology#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n";
 const TEST_PRINCIPLE_TURTLE_STRING = `${PREFIX_STRING}

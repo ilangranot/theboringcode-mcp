@@ -1,5 +1,6 @@
-// The Torah as agents receive it: Markdown generated from the graph at build time, and SPARQL over the graph itself.
+// The Torah as agents receive it: Markdown rendered from the graph, and SPARQL over the graph itself.
 import { getTorahStore } from "../sparql/sparql_endpoint.js";
+import { getPrincipleMarkdownList, getWholeTorahMarkdownString } from "./torah_markdown.js";
 
 const PRINCIPLE_QUERY_STRING = `PREFIX t: <https://theboringcode.dev/ontology#>
 SELECT ?fileName ?title WHERE { ?principle a t:Principle ; t:order ?order ; t:fileName ?fileName ; t:title ?title } ORDER BY ?order`;
@@ -15,8 +16,9 @@ SELECT ?fileName ?title WHERE { ?principle a t:Principle ; t:order ?order ; t:fi
 export async function getTorahMarkdownString(workerEnvironment, principleNameString) {
   const principleDict = principleNameString ? await getPrincipleDictByName(workerEnvironment, principleNameString) : null;
   if (principleNameString && !principleDict) throw new Error(`No principle named "${principleNameString}". Principles: ${(await getPrincipleDictList(workerEnvironment)).map((listedPrincipleDict) => listedPrincipleDict.titleString).join(", ")}.`);
-  const pathString = principleDict ? `/the_torah/${principleDict.fileNameString}` : "/the_torah.md";
-  return (await workerEnvironment.ASSETS.fetch(new Request(`https://assets.local${pathString}`))).text();
+  const torahStore = await getTorahStore(workerEnvironment);
+  if (!principleDict) return getWholeTorahMarkdownString(torahStore);
+  return getPrincipleMarkdownList(torahStore).find(({ fileNameString }) => fileNameString === principleDict.fileNameString).markdownString;
 }
 
 /**

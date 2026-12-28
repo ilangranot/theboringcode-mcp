@@ -1,11 +1,13 @@
 // Integration tests: boots the real Worker next to a stub of the website's AccountService and calls it as an agent, a hook and a browser do.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unstable_startWorker } from "wrangler";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
+import { getWholeTorahMarkdownString } from "../src/agent/torah_markdown.js";
 
 const MCP_URL_STRING = "https://mcp.theboringcode.dev";
 const SITE_URL_STRING = "https://theboringcode.dev";
@@ -78,7 +80,8 @@ test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one pr
   assert.deepEqual((await mcpClient.listTools()).tools.map((mcpTool) => mcpTool.name).slice(-1), ["talk_to_theboringcode"]);
   assert.match((await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "How do I name a list?" } })).content[0].text, /free-fallback mode/);
   const wholeTorahString = (await mcpClient.callTool({ name: "get_the_torah", arguments: {} })).content[0].text;
-  assert.equal(wholeTorahString, readFileSync("public/the_torah.md", "utf8"));
+  assert.equal(wholeTorahString, getWholeTorahMarkdownString(await getValidTorahStore()));
+  assert.equal(existsSync("public/the_torah.md"), false, "the build writes no Torah text file");
   assert.match((await mcpClient.callTool({ name: "get_the_torah", arguments: { principle: "naming" } })).content[0].text, /^## Naming\n/);
   assert.equal((await mcpClient.callTool({ name: "get_the_torah", arguments: { principle: "nope" } })).isError, true);
   const sparqlJsonString = (await mcpClient.callTool({ name: "query_the_torah", arguments: { query: `${PREFIX_STRING}SELECT ?t WHERE { ?p a t:Principle ; t:title ?t }` } })).content[0].text;
