@@ -21,7 +21,7 @@ What it can do, the plugin, the hook and the GitHub Action: [theboringcode-dev](
 | `src/agent/` | The MCP tools, `/review`, the agent and its memory |
 | `src/decisions/` | The [decision graph](docs/decision_graph.md) every review and answer walks |
 | `src/session_log/` | The log and the 30-day prompts behind [/decisions](https://theboringcode.dev/decisions) |
-| `content/ontology/` | The Torah and the decision trees, as a graph. Edit the Torah here; its Markdown is generated |
+| `content/ontology/` | The Torah and the decision trees, as a graph. Edit the Torah here; its Markdown is rendered from it on request, never written to a file |
 | `evals/graph_walk/` | The graph against the whole Torah, on the same cases |
 
 ## How it fits with the website
