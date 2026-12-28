@@ -4,7 +4,7 @@ const TRIAL_BUDGET_MICRODOLLAR_INTEGER = 1500000;
 // Microdollars per token (= dollars per million tokens). Unless the model is Haiku: the dearest model `fallbacks: "default"` may answer with (Opus 4.8),
 // so the trial never runs over. Opus 5.5 itself is cheaper ($4 in, $20 out).
 const PRICE_MICRODOLLAR_PER_TOKEN_DICT = { input_tokens: 5, cache_creation_input_tokens: 6.25, cache_read_input_tokens: 0.5, output_tokens: 25 };
-const HAIKU_MODEL_STRING = "claude-haiku-5-5";
+export const HAIKU_MODEL_STRING = "claude-haiku-5-5";
 const HAIKU_PRICE_MICRODOLLAR_PER_TOKEN_DICT = { input_tokens: 0.1, cache_creation_input_tokens: 0.125, cache_read_input_tokens: 0.01, output_tokens: 0.5 };
 // Haiku costs five times as much once the prompt is longer than this.
 const HAIKU_SHORT_PROMPT_TOKEN_INTEGER = 100000;

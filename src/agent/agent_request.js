@@ -1,6 +1,7 @@
 // The one request to Claude that every way of answering shares: the model, its settings, and what the caller sent as tagged data.
 import Anthropic from "@anthropic-ai/sdk";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
+import { HAIKU_MODEL_STRING } from "../trial/free_trial.js";
 
 const DEFAULT_MODEL_STRING = "claude-opus-5-5";
 const MAX_INPUT_CHARACTER_INTEGER = 600000;
@@ -22,7 +23,7 @@ export async function getClaudeAnswerDict({ apiKeyString, systemString, messageL
     model: modelString,
     max_tokens: 16000,
     // Haiku has no server-side fallback for a refusal; the callers answer without AI then.
-    ...(!modelString.includes("haiku") && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
+    ...(modelString !== HAIKU_MODEL_STRING && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
     output_config: { effort: effortString, ...(schemaDict && { format: { type: "json_schema", schema: schemaDict } }) },
     system: [{ type: "text", text: systemString, cache_control: { type: "ephemeral" } }],
     messages: messageList,
