@@ -90,3 +90,7 @@ test("every finding's path is a real walk on the decision graph", async () => {
 function getNewFileDiffString(fileString, lineList) {
   return `diff --git a/${fileString} b/${fileString}\nnew file mode 100644\n--- /dev/null\n+++ b/${fileString}\n@@ -0,0 +1,${lineList.length} @@\n${lineList.map((lineString) => `+${lineString}`).join("\n")}\n`;
 }
+
+test("a call or a name that ends in \"in\" is not split into a short name", () => {
+  assert.deepEqual(getReviewFindingList('+++ b/invoices.py\n@@ -0,0 +1,3 @@\n+if __name__ == "__main__":\n+    main()\n+begin()\n+++ b/a.js\n@@ -0,0 +1 @@\n+let sum_margin'), []);
+});

@@ -49,7 +49,7 @@ The data is in [decisions.ttl](../content/ontology/decisions.ttl). `npm run buil
 ## Choices
 
 - **Several small trees, not one big one.** One path has one end, but a review can have many findings.
-- **One answer with all the walks, not one tool call per question.** A call per question would send the whole diff again about 15 times, and Claude Opus 5.5 doesn't accept forced tool calls. The server checks each step either way.
+- **One answer with all the walks, not one tool call per question.** A call per question would send the whole diff again about 15 times, and Claude Opus 5.5 and later don't accept forced tool calls. The server checks each step either way.
 - **Leaves are the Torah's own rules**, so a rule is written once.
 - **Cycles and unreachable decisions are SPARQL checks** next to SHACL: SHACL Core can't express them, and our validator has no SHACL-SPARQL.
 - **Code owns the graph, the model judges each branch.** [Arbor](https://arxiv.org/abs/2602.14643) and [finite state graph control](https://arxiv.org/abs/2410.18528) split the work the same way.
