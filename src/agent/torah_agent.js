@@ -12,8 +12,7 @@ Another coding agent, or a developer, is talking to you. It may send a question,
 - Review against the Torah: number each problem (1., 2., …) and for each give file:line, the rule it breaks, and the exact fix (the new name, the moved method).
 - The deterministic findings you are given are already verified; confirm them and add what they can't catch (sense of names, structure, minimal LOC, docs quality).
 - When the code is clean, start with one line that begins "Clean:". Then number only the steps still left before it is Done by the Torah's "Work to completion",
-  judged from <memory> and the message (tests run, pull request, ticket moves, merged by the agent itself where that doesn't release to production, check it where it is deployed, released and seen working,
-  report in one line with one exact ask); skip the tracker steps when there is no story. Tell the agent to do them now, never to ask its user whether to continue.
+  judged from <memory> and the message (tests run, pull request, ticket moves, merge, checked where it is deployed, released and seen working); skip the tracker steps when there is no story.
 - Be short and concrete: the reader is an agent that will act on every line. No praise, no preamble.
 - A <memory> block means a signed-in caller: it holds your rounds with this agent from the last 24 hours, newest first (kept 30 days; its user can delete them
   on /account); build on them. Don't reverse an earlier finding without saying why, and a decline you already accepted stays accepted.
@@ -34,16 +33,17 @@ The Torah:
  * @param {string|null} requestDict.apiKeyString the Anthropic key to use: a customer's own, or ours
  * @param {Array<{role: string, content: string}>} [requestDict.historyMessageList] earlier turns of the conversation, oldest first
  * @param {string} [requestDict.effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
+ * @param {string} [requestDict.modelString] the Claude model; omit for the default
  * @param {Array<{pathString: string, contentString: string}>} [requestDict.fileDictList] the whole files the diff changes, and any others the agent asked for
  * @param {string} [requestDict.memoryString] this user's earlier rounds with you, newest first, from getMemoryString, or a marker when there are none or they could not be read; empty for an anonymous caller
  * @param {string} [requestDict.jiraIssueString] the Jira story the change is for, from getJiraIssueString; empty when there is none
  * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message, diff and files together exceed 600,000 characters
  */
-export async function getAgentReplyDict(workerEnvironment, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", fileDictList = [], memoryString = "", jiraIssueString = "" }) {
+export async function getAgentReplyDict(workerEnvironment, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", modelString, fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
   const { contentString, findingString } = getRequestContentDict({ messageString, diffString, fileDictList, memoryString, jiraIssueString });
-  const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ apiKeyString, effortString,
+  const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ apiKeyString, effortString, modelString,
     systemString: AGENT_BRIEF_STRING + await getTorahMarkdownString(workerEnvironment), messageList: [...historyMessageList, { role: "user", content: contentString }] });
   if (stopReasonString === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage: claudeUsageDict };
   return { replyString: textString, usage: claudeUsageDict };

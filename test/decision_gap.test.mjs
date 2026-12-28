@@ -7,7 +7,7 @@ import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 
 const torahStore = await getValidTorahStore();
 mock.module("../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => torahStore } });
-mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
+mock.module("../src/agent/torah_source.js", { namedExports: { getMatchingRuleString: async () => "The closest rules.", getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
 mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async () => ({ replyString: "Answered.", usage: {} }) } });
 const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 const { addDecisionGapRowList, deleteDecisionGapsByUserId, unlinkExpiredDecisionGaps } = await import("../src/decisions/decision_gap.js");
@@ -24,7 +24,7 @@ test("with the switch on, a question whose walk fails twice gets no answer and i
   mock.method(globalThis, "fetch", async () => Response.json({ content: [{ type: "text", text: "not JSON" }], stop_reason: "end_turn", usage: {} }));
   const mcpClient = await getConnectedClient("on", sessionDict);
   const toolResultDict = await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "my secret question" } });
-  assert.match(toolResultDict.content[0].text, /^theboringcode\.dev's agent can't talk right now/);
+  assert.match(toolResultDict.content[0].text, /^The closest rules\./);
   assert.equal(dataPointList.at(-1).blobs[5], "gap");
   assert.deepEqual([sessionDict.promptString, sessionDict.answerString], ["my secret question", toolResultDict.content[0].text]);
   const { tool: toolString, decision: decisionString, user_id: userIdInteger } = testDatabase.prepare("SELECT * FROM decision_gap").get();

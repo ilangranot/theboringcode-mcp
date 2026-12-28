@@ -8,17 +8,19 @@ import { getSqliteD1Dict } from "./sqlite_d1.mjs";
 const { PULL_REQUEST_URL_REGEX } = await import("../src/agent/github_pull_request.js?unmocked");
 let agentCallDict;
 let agentMessageString;
+let agentModelString;
 let agentMemoryString;
 let agentJiraIssueString;
 let jiraLookupList = [];
 mock.module("../src/sparql/sparql_endpoint.js", { namedExports: { getTorahStore: async () => null } });
-mock.module("../src/agent/torah_source.js", { namedExports: { getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
-mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async (workerEnvironment, { messageString, diffString, fileDictList, memoryString, jiraIssueString }) => {
+mock.module("../src/agent/torah_source.js", { namedExports: { getMatchingRuleString: async () => "The closest rules.", getPrincipleDictList: async () => [], getSparqlResultJsonString: async () => "{}", getTorahMarkdownString: async () => "# The Torah" } });
+mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKEN_INTEGER: 1000000, getAgentReplyDict: async (workerEnvironment, { messageString, modelString, diffString, fileDictList, memoryString, jiraIssueString }) => {
+  agentModelString = modelString;
   agentCallDict = { diffString, fileDictList };
   agentMessageString = messageString;
   agentMemoryString = memoryString;
   agentJiraIssueString = jiraIssueString;
-  return { replyString: "Reviewed.", usage: {} };
+  return { replyString: "Reviewed.", usage: { output_tokens: 1000000 } };
 } } });
 // Only user 7 has connected Jira.
 const getJiraIssueString = async (userIdInteger, issueKeyString) => {
@@ -196,4 +198,23 @@ test("the story reaches the agent only for a signed-in caller who connected Jira
     await otherClient.close();
   }
   assert.deepEqual(jiraLookupList, [[7, "IC-26"], [7, "IC-27"], [8, "IC-26"]]);
+});
+
+test("on our key only reviews use Claude, on the model the settings name, until the day's dollars are spent; an own key has none of these limits", async () => {
+  const settingDict = { OUR_KEY_TOOLS: "review_code_changes", OUR_KEY_MODEL: "claude-haiku-5-5", OUR_KEY_DAILY_DOLLARS: "0.50" };
+  Object.assign(testWorkerEnvironment, settingDict);
+  const getToolText = async (mcpClient, toolString, argumentDict) => (await mcpClient.callTool({ name: toolString, arguments: argumentDict })).content[0].text;
+  const anonymousClient = await getConnectedClient();
+  agentMessageString = undefined;
+  assert.match(await getToolText(anonymousClient, "talk_to_theboringcode", { message: "Hi" }), /^The closest rules\.\n\(answered from the Torah's rules, without AI/);
+  assert.equal(agentMessageString, undefined);
+  assert.equal(await getToolText(anonymousClient, "review_code_changes", { diff: "a diff" }), "Reviewed.");
+  assert.equal(agentModelString, "claude-haiku-5-5");
+  assert.match(await getToolText(anonymousClient, "review_code_changes", { diff: "a diff" }), /^Clean: .*\n\(today's free AI reviews are used up/);
+  await anonymousClient.close();
+  const ownKeyClient = await getConnectedClient(getAccountDict(9));
+  assert.equal(await getToolText(ownKeyClient, "talk_to_theboringcode", { message: "Hi" }), "Reviewed.");
+  assert.equal(agentModelString, undefined);
+  await ownKeyClient.close();
+  Object.keys(settingDict).forEach((settingNameString) => delete testWorkerEnvironment[settingNameString]);
 });

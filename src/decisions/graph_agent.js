@@ -35,6 +35,7 @@ The review:
 - The deterministic findings you are given are already verified: each one gets its walk.
 - decline_tree: walk it once per declined finding that the change still has, and walk that finding in no other tree. A decline you accepted in <memory> stays accepted.
 - completion_tree: walk it once per step left when the change has no problem; else walk it once to nothing_to_fix.
+  Its noteString states what is left as a fact ("No pull request yet."), never as an order: whether to do it is for the agent's user to say.
 - locationString: file:line, or "" when there is none. noteString: the exact fix, step or file to send, in one short sentence the reader can act on; "" at nothing_to_fix.
 - <memory> holds your earlier rounds with this caller; don't reverse a finding without saying why in noteString.
 `;
@@ -96,7 +97,7 @@ export async function getGraphReplyDict(workerEnvironment, toolString, requestDi
   const treeDictList = getDecisionTreeList(torahStore).filter((treeDict) => treeDict.toolString === toolString || (requestDict.diffString && treeDict.toolString === REVIEW_TOOL_STRING));
   const reachableNodeDict = getReachableNodeDict(torahStore, treeDictList);
   const { contentString } = getRequestContentDict(requestDict);
-  const claudeRequestDict = { apiKeyString: requestDict.apiKeyString, effortString: requestDict.effortString, systemString: getGraphPromptString(treeDictList, reachableNodeDict),
+  const claudeRequestDict = { apiKeyString: requestDict.apiKeyString, effortString: requestDict.effortString, modelString: requestDict.modelString, systemString: getGraphPromptString(treeDictList, reachableNodeDict),
     schemaDict: getAnswerSchemaDict(treeDictList, reachableNodeDict, isQuestion) };
   const usageList = [];
   let problemString = "";
@@ -183,7 +184,7 @@ function getReviewString(walkDictList, uncoveredDecisionList) {
   const getLineList = (outcomeString) => walkDictList.filter((walkDict) => walkDict.outcomeString === outcomeString).map(getWalkLineString);
   const [findingLineList, stepLineList, askLineList, noteLineList] = ["finding", "step", "ask", "note"].map(getLineList);
   const isClean = !findingLineList.length && !askLineList.length;
-  const lineList = isClean ? ["Clean: every decision tree ends with nothing to fix.", ...stepLineList.map(getNumberedString)] : findingLineList.map(getNumberedString);
+  const lineList = isClean ? [`Clean: every decision tree ends with nothing to fix.${stepLineList.length ? " Steps still open, for your user to decide:" : ""}`, ...stepLineList.map(getNumberedString)] : findingLineList.map(getNumberedString);
   if (askLineList.length) lineList.push("To be sure, call again with:", ...askLineList.map((lineString) => `- ${lineString}`));
   const gapLineList = uncoveredDecisionList.length ? [`(not judged, the decision graph has no decision for it yet: ${uncoveredDecisionList.join("; ")})`] : [];
   return [...lineList, ...noteLineList, ...gapLineList, `Decided on the graph in ${walkDictList.length} walks: ${SITE_URL_STRING}/ontology/decisions.ttl`].join("\n");

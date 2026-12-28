@@ -37,7 +37,7 @@ test("a covered review is written from the leaves: file:line, the fix, the rule 
 test("no findings is a clean review that lists the steps left", async () => {
   setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("completion_tree", "is_step_left=yes which_step=pull_request", "", "Open the pull request.")) }]);
   const { replyString } = await getGraphReplyDict({}, "review_code_changes", REQUEST_DICT);
-  assert.match(replyString, /^Clean: .*\n1\. Open the pull request\. /);
+  assert.match(replyString, /^Clean: .* for your user to decide:\n1\. Open the pull request\. /);
   assert.deepEqual(getReviewOutcomeDict(replyString), { reviewFindingCountInteger: 0, isCleanReview: true });
 });
 
