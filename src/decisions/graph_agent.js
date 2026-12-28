@@ -96,7 +96,7 @@ export async function getGraphReplyDict(workerEnvironment, toolString, requestDi
   const treeDictList = getDecisionTreeList(torahStore).filter((treeDict) => treeDict.toolString === toolString || (requestDict.diffString && treeDict.toolString === REVIEW_TOOL_STRING));
   const reachableNodeDict = getReachableNodeDict(torahStore, treeDictList);
   const { contentString } = getRequestContentDict(requestDict);
-  const claudeRequestDict = { apiKeyString: requestDict.apiKeyString, effortString: requestDict.effortString, systemString: getGraphPromptString(treeDictList, reachableNodeDict),
+  const claudeRequestDict = { apiKeyString: requestDict.apiKeyString, effortString: requestDict.effortString, modelString: requestDict.modelString, systemString: getGraphPromptString(treeDictList, reachableNodeDict),
     schemaDict: getAnswerSchemaDict(treeDictList, reachableNodeDict, isQuestion) };
   const usageList = [];
   let problemString = "";
