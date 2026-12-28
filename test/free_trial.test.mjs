@@ -11,6 +11,11 @@ test("a reply costs its tokens at Opus 4.8 prices, rounded up, so the trial neve
   assert.equal(getCostMicrodollarInteger(undefined), 0);
 });
 
+test("a Haiku reply costs Haiku's prices, five times as much once the prompt is over 100,000 tokens", () => {
+  assert.equal(getCostMicrodollarInteger({ input_tokens: 50000, output_tokens: 2000 }, "claude-haiku-5-5"), 6000);
+  assert.equal(getCostMicrodollarInteger({ input_tokens: 200000, output_tokens: 2000 }, "claude-haiku-5-5"), 105000);
+});
+
 test("the trial key is given only while trial is left, and the reply that crosses $1.50 says the trial is over", async () => {
   const testWorkerEnvironment = { TRIAL_ANTHROPIC_API_KEY: TEST_TRIAL_KEY_STRING };
   assert.equal(getTrialApiKeyString(testWorkerEnvironment, { trial_spent_microdollar: 1499999 }), TEST_TRIAL_KEY_STRING);

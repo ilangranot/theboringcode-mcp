@@ -14,5 +14,5 @@ export function getSqliteD1Dict() {
     all: async () => ({ results: testDatabase.prepare(sqlString).all(...argumentList).map((databaseRow) => ({ ...databaseRow })) }),
     first: async () => { const databaseRow = testDatabase.prepare(sqlString).get(...argumentList); return databaseRow ? { ...databaseRow } : null; },
   });
-  return { testDatabase, DB: { prepare: (sqlString) => getStatement(sqlString), batch: async (statementList) => { for (const sqlStatement of statementList) await sqlStatement.run(); } } };
+  return { testDatabase, DB: { prepare: (sqlString) => getStatement(sqlString), batch: async (statementList) => { const resultList = []; for (const sqlStatement of statementList) resultList.push(await sqlStatement.all()); return resultList; } } };
 }

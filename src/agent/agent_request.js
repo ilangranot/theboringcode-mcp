@@ -1,8 +1,9 @@
 // The one request to Claude that every way of answering shares: the model, its settings, and what the caller sent as tagged data.
 import Anthropic from "@anthropic-ai/sdk";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
+import { HAIKU_MODEL_STRING } from "../trial/free_trial.js";
 
-const MODEL_STRING = "claude-opus-5-5";
+const DEFAULT_MODEL_STRING = "claude-opus-5-5";
 const MAX_INPUT_CHARACTER_INTEGER = 600000;
 
 /**
@@ -13,15 +14,16 @@ const MAX_INPUT_CHARACTER_INTEGER = 600000;
  * @param {string} requestDict.systemString the system prompt, cached
  * @param {Array<{role: string, content: string}>} requestDict.messageList the conversation, oldest first
  * @param {string} requestDict.effortString how hard Claude thinks, e.g. "low"
+ * @param {string} [requestDict.modelString] the Claude model; omit for the default
  * @param {object} [requestDict.schemaDict] a JSON schema the answer must follow; omit for free text
  * @returns {Promise<{textString: string, stopReasonString: string, usage: object}>} the answer's text, why it stopped, and its token usage
  */
-export async function getClaudeAnswerDict({ apiKeyString, systemString, messageList, effortString, schemaDict }) {
+export async function getClaudeAnswerDict({ apiKeyString, systemString, messageList, effortString, modelString = DEFAULT_MODEL_STRING, schemaDict }) {
   const claudeResponse = await new Anthropic({ apiKey: apiKeyString }).beta.messages.create({
-    model: MODEL_STRING,
+    model: modelString,
     max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    // Haiku has no server-side fallback for a refusal; the callers answer without AI then.
+    ...(modelString !== HAIKU_MODEL_STRING && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
     output_config: { effort: effortString, ...(schemaDict && { format: { type: "json_schema", schema: schemaDict } }) },
     system: [{ type: "text", text: systemString, cache_control: { type: "ephemeral" } }],
     messages: messageList,

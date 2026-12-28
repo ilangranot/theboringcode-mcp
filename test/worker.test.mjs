@@ -65,20 +65,20 @@ test("/review answers a diff in plain text, / leads to the website, and nothing 
 
 test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one principle", async () => {
   const mcpClient = await getConnectedClient(MCP_URL_STRING, "/mcp");
-  assert.match(mcpClient.getInstructions(), /At the start of every session, before your first reply .* call get_the_torah.*When your user gives no task/);
+  assert.match(mcpClient.getInstructions(), /^theboringcode\.dev reviews code changes against the Torah.*review_code_changes is for every finished code change\..*before you report it done/);
+  // Anthropic's directory and careful agents refuse a server that orders calls, jobs or files its user did not ask for.
+  const toolTextString = JSON.stringify((await mcpClient.listTools()).tools);
+  for (const serverTextString of [mcpClient.getInstructions(), toolTextString]) assert.doesNotMatch(serverTextString, /every session|first reply|right away|CronCreate|recurring|SKILL\.md|\balways\b|\bnever\b|\bmust\b/i);
   assert.deepEqual((await mcpClient.listTools()).tools.map((mcpTool) => mcpTool.name), ["get_the_torah", "list_principles", "query_the_torah", "walk_the_graph", "review_code_changes", "talk_to_theboringcode"]);
-  assert.match(mcpClient.getInstructions(), /When you finish a change, before you report back, call review_code_changes once: if the change is for a story, also send its `issueKey`; /);
-  assert.match(mcpClient.getInstructions(), /When you work from their tracker, start a recurring board check right away .* until your user says stop; start a new ticket assigned to you, or created by your user and left unassigned, as new work\./);
-  assert.match((await mcpClient.callTool({ name: "list_principles", arguments: {} })).content[0].text, /^- Educate yourself\n[\s\S]*\n\nTitles only: call get_the_torah for the rules before you act\.$/);
-  assert.match(mcpClient.getInstructions(), /and the whole current content of every file it changes; if the review asks for other files, call again with them/);
+  assert.match((await mcpClient.callTool({ name: "list_principles", arguments: {} })).content[0].text, /^- Educate yourself\n[\s\S]*\n\nTitles only: get_the_torah returns the rules\.$/);
+  assert.match(mcpClient.getInstructions(), /and the whole current content of every file it changes\. If the review asks for other files, send them too\./);
   assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "", files: [{ pathString: "a.py", contentString: "is_paid = False\n" }] } })).content[0].text, /^Clean/);
   assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "", files: [{ pathString: "a\"><x", contentString: "" }] } })).isError, true);
   assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+paid = False\n" } })).content[0].text, /`paid` holds a bool/);
-  assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "" } })).content[0].text, /^Clean: no Torah findings in naming, docs or structure\. A clean review is not done, and neither is an open pull request\. Always strive for completion: .* until it is released and seen working, then report in one line with one exact ask\. Never ask "should I continue\?" or "want me to…\?"\.\n/);
-  assert.match(mcpClient.getInstructions(), /A clean review is not done, and neither is an open pull request\. Always strive for completion: .* until it is released and seen working, then report in one line with one exact ask\. Never ask "should I continue\?"/);
+  assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "" } })).content[0].text, /^Clean: no Torah findings in naming, docs or structure\. This review covers style only\. The change is done once its tests pass, its pull request is merged and it is seen working where it is deployed\.\n/);
   assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: {} })).isError, true);
   assert.deepEqual((await mcpClient.listTools()).tools.map((mcpTool) => mcpTool.name).slice(-1), ["talk_to_theboringcode"]);
-  assert.match((await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "How do I name a list?" } })).content[0].text, /free-fallback mode/);
+  assert.match((await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "How do I name a list?" } })).content[0].text, /^The Torah's closest rules:\n- .*[\s\S]*01_naming\.md[\s\S]*without AI/);
   const wholeTorahString = (await mcpClient.callTool({ name: "get_the_torah", arguments: {} })).content[0].text;
   assert.equal(wholeTorahString, getWholeTorahMarkdownString(await getValidTorahStore()));
   assert.equal(existsSync("public/the_torah.md"), false, "the build writes no Torah text file");
