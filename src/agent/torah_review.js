@@ -31,8 +31,8 @@ const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
 
 // Every name a line declares, whatever its type. One bare lower-case or upper-case word does not describe its ADT; a capitalized one is a class or a component.
 const DECLARED_NAME_REGEX_BY_LANGUAGE_DICT = {
-  python: /^\s*(?:for\s+)?([A-Za-z]\w*)\s*(?::[^=]+)?(?:=(?!=)|in\b)/g,
-  javascript: /\b(?:const|let|var)\s+([A-Za-z$][\w$]*)\s*(?:=|:|;|of\b|in\b)/g,
+  python: /^\s*(?:for\s+)?([A-Za-z]\w*)\b\s*(?::[^=]+)?(?:=(?!=)|in\b)/g,
+  javascript: /\b(?:const|let|var)\s+([A-Za-z$][\w$]*)(?![\w$])\s*(?:=|:|;|of\b|in\b)/g,
   java: /\b(?:[A-Z]\w*(?:<[^>]*>)?|int|long|double|float|boolean|char|var)\s+([a-z]\w*)\s*(?:=(?!=)|:)/g,
 };
 const SHORT_NAME_REGEX = /^(?:[a-z]+|[A-Z]+)\d*$/;

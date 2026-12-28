@@ -35,6 +35,7 @@ The review:
 - The deterministic findings you are given are already verified: each one gets its walk.
 - decline_tree: walk it once per declined finding that the change still has, and walk that finding in no other tree. A decline you accepted in <memory> stays accepted.
 - completion_tree: walk it once per step left when the change has no problem; else walk it once to nothing_to_fix.
+  Its noteString states what is left as a fact ("No pull request yet."), never as an order: whether to do it is for the agent's user to say.
 - locationString: file:line, or "" when there is none. noteString: the exact fix, step or file to send, in one short sentence the reader can act on; "" at nothing_to_fix.
 - <memory> holds your earlier rounds with this caller; don't reverse a finding without saying why in noteString.
 `;

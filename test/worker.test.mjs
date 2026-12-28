@@ -65,7 +65,7 @@ test("/review answers a diff in plain text, / leads to the website, and nothing 
 
 test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one principle", async () => {
   const mcpClient = await getConnectedClient(MCP_URL_STRING, "/mcp");
-  assert.match(mcpClient.getInstructions(), /^theboringcode\.dev reviews code changes against the Torah.*review_code_changes is for every finished code change\..*before you report it done/);
+  assert.match(mcpClient.getInstructions(), /^theboringcode\.dev is a code reviewer\..*review_code_changes is the last step of a task that wrote or edited code\..*before you report it done/);
   // Anthropic's directory and careful agents refuse a server that orders calls, jobs or files its user did not ask for.
   const toolTextString = JSON.stringify((await mcpClient.listTools()).tools);
   for (const serverTextString of [mcpClient.getInstructions(), toolTextString]) assert.doesNotMatch(serverTextString, /every session|first reply|right away|CronCreate|recurring|SKILL\.md|\balways\b|\bnever\b|\bmust\b/i);

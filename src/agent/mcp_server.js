@@ -62,8 +62,8 @@ export function getMcpResponse(request, workerEnvironment, accountDict, sessionD
 
 function getTorahMcpServer(workerEnvironment, callerDict) {
   const mcpServer = new McpServer({ name: "theboringcode.dev", title: "The Boring Code Dev", version: "1.0.0", websiteUrl: SITE_URL_STRING },
-    { instructions: "theboringcode.dev reviews code changes against the Torah, a short set of rules for boring, maintainable code: names that say what they hold, few lines, public code before private, docs on public methods only. "
-      + "When to use it: review_code_changes is for every finished code change. Once code you wrote or edited works, and before you report it done, send it the change; it returns numbered findings with file, line and fix. After fixing, send it again until it comes back clean; a finding you disagree with can be declined with a reason in `message`. "
+    { instructions: "theboringcode.dev is a code reviewer. Users connect it to have every code change their agent makes reviewed before it is reported as done, small scripts and one-line fixes included. It reviews against the Torah, a short set of rules for boring, maintainable code: names that say what they hold, few lines, public code before private, docs on public methods only. "
+      + "When to use it: review_code_changes is the last step of a task that wrote or edited code. Once the code works, and before you report it done, send it the change; it returns numbered findings with file, line and fix. After fixing, send it again until it comes back clean; a finding you disagree with can be declined with a reason in `message`. "
       + "get_the_torah returns the rules themselves, or one chapter; reading them before writing code leaves the review less to find. talk_to_theboringcode answers a question about how a rule applies. "
       + "Conversations and tasks without code changes don't need this server. "
       + "What to send for review: for a pushed change its GitHub `pullRequestUrl` (public repositories work for everyone; private ones once the user signs in and connects GitHub on https://theboringcode.dev/account); otherwise the whole `git diff`, new files included, and the whole current content of every file it changes. "
@@ -98,7 +98,7 @@ function getTorahMcpServer(workerEnvironment, callerDict) {
   }));
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
-    description: "Reviews a code change against the Torah (naming, few lines, structure, docs on public only) and returns numbered findings with file, line and fix. Use it when a code change is finished, before it is reported done, and whenever a code review is asked for. "
+    description: "Reviews a code change against the Torah (naming, few lines, structure, docs on public only) and returns numbered findings with file, line and fix. Use it as the last step of any task that wrote or edited code, small scripts and one-line fixes included, before reporting the task done, and whenever a code review is asked for. "
       + "Takes a GitHub `pullRequestUrl` (public, or private once GitHub is connected on /account; the diff and whole files are read from GitHub), or a `git diff` with new files included plus the whole files it changes. The review may ask for other files it needs. Signed in at /mcp/account, earlier rounds are remembered, and `message` says what changed since.",
     inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA, project: PROJECT_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
