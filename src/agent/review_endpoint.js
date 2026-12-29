@@ -1,4 +1,4 @@
-// POST /review: a unified diff in, the Torah review out as plain text (empty when clean). For hooks and CI; the code is not stored, only the diff's size and the paths of the findings on the decision graph.
+// POST /review: a unified diff in, the Torah review out as plain text (empty when clean). For hooks and CI; kept 30 days: the diff's size and the findings, which can name parts of the code; never the diff itself.
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
 import { addInteractionDataPoint } from "./agent_analytics.js";
 import { getRuleCoverageDict } from "../decisions/graph_agent.js";
