@@ -36,9 +36,9 @@ test("a Haiku prompt over 100,000 tokens costs five times as much", () => {
 });
 
 test("OUR_KEY_MODEL is the off switch: one model, and no Bedrock key is read; without it the levels run on Bedrock", async () => {
-  const ACCOUNT = { getBedrockApiKeyString: async () => "bedrock-test-key" };
-  assert.deepEqual(await getOurModelDict({ OUR_KEY_MODEL: "claude-haiku-5-5", ACCOUNT }, "review_code_changes", getDiffString(1)), { modelString: "claude-haiku-5-5" });
-  assert.deepEqual(await getOurModelDict({ ACCOUNT }, "review_code_changes", getDiffString(1)),
+  const testAccountServiceDict = { getBedrockApiKeyString: async () => "bedrock-test-key" };
+  assert.deepEqual(await getOurModelDict({ OUR_KEY_MODEL: "claude-haiku-5-5", ACCOUNT: testAccountServiceDict }, "review_code_changes", getDiffString(1)), { modelString: "claude-haiku-5-5" });
+  assert.deepEqual(await getOurModelDict({ ACCOUNT: testAccountServiceDict }, "review_code_changes", getDiffString(1)),
     { modelString: "claude-sonnet-5-6", effortString: "low", retryLevelDict: getLevelDict("deep"), bedrockApiKeyString: "bedrock-test-key" });
   assert.equal((await getOurModelDict({ BEDROCK_API_KEY: "site-test-key" }, "talk_to_theboringcode")).bedrockApiKeyString, "site-test-key");
 });
