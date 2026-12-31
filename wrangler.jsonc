@@ -10,7 +10,7 @@
   // Our keys (anonymous calls, free trials): which tools may use Claude, which model, and how many dollars a day (src/agent/our_key.js).
   // Remove OUR_KEY_MODEL to let models.json pick a model per task, on Amazon Bedrock; set it to go back to one model. For AI answers to questions too: add talk_to_theboringcode to OUR_KEY_TOOLS.
   // Keep them the same in the website's wrangler.jsonc.
-  "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes", "OUR_KEY_MODEL": "claude-haiku-5-5", "OUR_KEY_DAILY_DOLLARS": "0.50", "MCP_ORIGIN": "https://mcp.theboringcode.dev", "SITE_ORIGIN": "https://theboringcode.dev" },
+  "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes", "OUR_KEY_DAILY_DOLLARS": "0.50", "MCP_ORIGIN": "https://mcp.theboringcode.dev", "SITE_ORIGIN": "https://theboringcode.dev" },
   // No secrets here: accounts, keys and sign-in are the website's, behind its AccountService
   "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev", "entrypoint": "AccountService" }],
   // Shared with the website, whose /decisions, /account and dashboard read what is logged here
@@ -25,7 +25,7 @@
   "env": {
     // Every merge to develop lands here first, next to staging.theboringcode.dev and its database
     "staging": {
-      "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes", "OUR_KEY_MODEL": "claude-haiku-5-5", "OUR_KEY_DAILY_DOLLARS": "0.50", "MCP_ORIGIN": "https://mcp-staging.theboringcode.dev", "SITE_ORIGIN": "https://staging.theboringcode.dev" },
+      "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes", "OUR_KEY_DAILY_DOLLARS": "0.50", "MCP_ORIGIN": "https://mcp-staging.theboringcode.dev", "SITE_ORIGIN": "https://staging.theboringcode.dev" },
       "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev-staging", "entrypoint": "AccountService" }],
       "d1_databases": [{ "binding": "DB", "database_name": "theboringcode-dev-staging", "database_id": "19d414b6-1fee-44bf-b9f0-501316d54492" }],
       "analytics_engine_datasets": [
