@@ -302,7 +302,8 @@ t:which_pipeline_topic__permissions a t:Answer ; t:fromDecision t:which_pipeline
 t:which_pipeline_topic__actions a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 3 ; t:key "actions" ; rdfs:label "Locking or pinning actions" ; t:next t:pipeline_pinned_actions .
 t:which_pipeline_topic__secrets a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 4 ; t:key "secrets" ; rdfs:label "Secrets and cloud keys" ; t:next t:pipeline_secrets .
 t:which_pipeline_topic__untrusted_input a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 5 ; t:key "untrusted_input" ; rdfs:label "Text from outside in a command, or who reviews workflow changes" ; t:next t:pipeline_untrusted_input .
-t:which_pipeline_topic__general a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 6 ; t:key "general" ; rdfs:label "Pipelines in general" ; t:next t:pipelines .
+t:which_pipeline_topic__sign_in_tests a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 6 ; t:key "sign_in_tests" ; rdfs:label "Testing sign-in, endpoints or an outside service, before and after a deploy" ; t:next t:sign_in_stand_in .
+t:which_pipeline_topic__general a t:Answer ; t:fromDecision t:which_pipeline_topic ; t:order 7 ; t:key "general" ; rdfs:label "Pipelines in general" ; t:next t:pipelines .
 
 t:which_work_topic a t:Decision ;
   t:question "What about the work?" .
@@ -322,6 +323,7 @@ t:which_work_topic__asking a t:Answer ; t:fromDecision t:which_work_topic ; t:or
 t:which_work_topic__blocked a t:Answer ; t:fromDecision t:which_work_topic ; t:order 13 ; t:key "blocked" ; rdfs:label "Being blocked" ; t:next t:work_around_blockers .
 t:which_work_topic__done a t:Answer ; t:fromDecision t:which_work_topic ; t:order 14 ; t:key "done" ; rdfs:label "When something is done" ; t:next t:done_means_verified .
 t:which_work_topic__approval a t:Answer ; t:fromDecision t:which_work_topic ; t:order 15 ; t:key "approval" ; rdfs:label "What still needs the user's yes" ; t:next t:yes_for_irreversible .
+t:which_work_topic__others a t:Answer ; t:fromDecision t:which_work_topic ; t:order 16 ; t:key "others" ; rdfs:label "Other sessions or teammates working in the same repo" ; t:next t:others_in_the_repo .
 
 t:which_learning_topic a t:Decision ;
   t:question "What about learning?" .
