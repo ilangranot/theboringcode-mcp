@@ -10,7 +10,7 @@ const MAX_CALL_COST_STRING = "1";
  *
  * @param {string|Request} requestInput the request or its URL
  * @param {RequestInit} [requestOptionsDict] the request's options
- * @returns {Promise<Response>} a Messages API response; usage.cost_usd is what the CLI reports
+ * @returns {Promise<Response>} a Messages API response
  * @throws {Error} if the CLI fails
  */
 export async function getClaudeCliResponse(requestInput, requestOptionsDict) {
@@ -21,7 +21,7 @@ export async function getClaudeCliResponse(requestInput, requestOptionsDict) {
   if (resultDict.is_error) throw new Error(`claude -p: ${resultDict.result || resultDict.subtype}`);
   const textString = outputFormatDict ? JSON.stringify(resultDict.structured_output) : resultDict.result;
   return new Response(JSON.stringify({ id: "msg_cli", type: "message", role: "assistant", model: modelString, stop_reason: "end_turn", content: [{ type: "text", text: textString }],
-    usage: { ...resultDict.usage, cost_usd: resultDict.total_cost_usd } }), { headers: { "Content-Type": "application/json" } });
+    usage: resultDict.usage }), { headers: { "Content-Type": "application/json" } });
 }
 
 function getCliOutputString(argumentList, inputString) {
