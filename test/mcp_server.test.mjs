@@ -200,7 +200,7 @@ test("the story reaches the agent only for a signed-in caller who connected Jira
   assert.deepEqual(jiraLookupList, [[7, "IC-26"], [7, "IC-27"], [8, "IC-26"]]);
 });
 
-test("on our key only reviews use Claude, on the model the settings name, until the day's dollars are spent; an own key has none of these limits", async () => {
+test("on our key only the tools of OUR_KEY_TOOLS use Claude, on the model the settings name, until the day's dollars are spent; an own key has none of these limits", async () => {
   const settingDict = { OUR_KEY_TOOLS: "review_code_changes", OUR_KEY_MODEL: "claude-haiku-5-5", OUR_KEY_DAILY_DOLLARS: "0.50" };
   Object.assign(testWorkerEnvironment, settingDict);
   const getToolText = async (mcpClient, toolString, argumentDict) => (await mcpClient.callTool({ name: toolString, arguments: argumentDict })).content[0].text;
@@ -210,7 +210,7 @@ test("on our key only reviews use Claude, on the model the settings name, until 
   assert.equal(agentMessageString, undefined);
   assert.equal(await getToolText(anonymousClient, "review_code_changes", { diff: "a diff" }), "Reviewed.");
   assert.equal(agentModelString, "claude-haiku-5-5");
-  assert.match(await getToolText(anonymousClient, "review_code_changes", { diff: "a diff" }), /^Clean: .*\n\(today's free AI reviews are used up/);
+  assert.match(await getToolText(anonymousClient, "review_code_changes", { diff: "a diff" }), /^Clean: .*\n\(today's free AI answers are used up/);
   await anonymousClient.close();
   const ownKeyClient = await getConnectedClient(getAccountDict(9));
   assert.equal(await getToolText(ownKeyClient, "talk_to_theboringcode", { message: "Hi" }), "Reviewed.");
