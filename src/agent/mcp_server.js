@@ -24,7 +24,7 @@ const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 // Ends every clean review without AI: it judged style only.
 const LEFT_AFTER_REVIEW_STRING = "This review covers style only. The change is done once its tests pass, its pull request is merged and it is seen working where it is deployed.";
 const NO_AI_NOTE_STRING = `(answered from the Torah's rules, without AI; accounts with their own Anthropic key at ${SITE_URL_STRING}/account get a written answer)`;
-const OVER_BUDGET_NOTE_STRING = "(today's free AI reviews are used up; deterministic review only)";
+const OVER_BUDGET_NOTE_STRING = "(today's free AI answers are used up; this one is without AI)";
 const FILE_LIST_SCHEMA = z.array(z.object({ pathString: z.string().max(1000).regex(/^[^"<>]+$/), contentString: z.string().max(1000000) })).max(100).optional()
   .describe("The whole current content of every file the diff changes, and any other file the review asked for");
 const UNCONNECTED_MESSAGE_STRING = `The pull request could not be read (private, missing, or rate-limited). Paste the \`diff\` and \`files\` instead, or sign in and connect GitHub on ${SITE_URL_STRING}/account to review private repositories.`;
@@ -116,7 +116,7 @@ function getTorahMcpServer(workerEnvironment, callerDict) {
   });
   mcpServer.registerTool("talk_to_theboringcode", {
     title: "Talk to theboringcode.dev",
-    description: "Answers a question about the Torah: how a rule applies, or how to make a change boring. Accounts with their own Anthropic key get a written answer from theboringcode.dev's agent; everyone else gets the closest rules and, with a diff, the deterministic findings. Optional: a Jira `issueKey` (with Jira connected on /account), a GitHub `pullRequestUrl`, or a diff and the whole files it changes. The message and the answer are kept 30 days (https://theboringcode.dev/privacy).",
+    description: "Answers a question about the Torah: how a rule applies, or how to make a change boring. theboringcode.dev's agent writes the answer; once the day's free AI answers are used up, callers without their own Anthropic key get the closest rules and, with a diff, the deterministic findings. Optional: a Jira `issueKey` (with Jira connected on /account), a GitHub `pullRequestUrl`, or a diff and the whole files it changes. The message and the answer are kept 30 days (https://theboringcode.dev/privacy).",
     inputSchema: z.object({ message: z.string().max(20000).describe("What you want to ask or tell"), diff: z.string().max(1000000).optional().describe("A unified diff to discuss"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA, project: PROJECT_SCHEMA }),
     annotations: { title: "Talk to theboringcode.dev", readOnlyHint: true, openWorldHint: true },
   }, async ({ message: messageString, diff: diffString, files: fileDictList, pullRequestUrl, issueKey, project: projectNameString }, toolCallContext) => getResultWithPullRequestMerged(workerEnvironment, callerDict, async (diffString, fileDictList) => getTextResult(await getAnswerString(workerEnvironment, callerDict, toolCallContext, { toolString: "talk_to_theboringcode", messageString, diffString, fileDictList, pullRequestUrlString: pullRequestUrl, projectString: getProjectString(pullRequestUrl, projectNameString), issueKeyString: issueKey, effortString: "medium",

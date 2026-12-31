@@ -78,7 +78,7 @@ test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one pr
   assert.match((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "" } })).content[0].text, /^Clean: no Torah findings in naming, docs or structure\. This review covers style only\. The change is done once its tests pass, its pull request is merged and it is seen working where it is deployed\.\n/);
   assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: {} })).isError, true);
   assert.deepEqual((await mcpClient.listTools()).tools.map((mcpTool) => mcpTool.name).slice(-1), ["talk_to_theboringcode"]);
-  assert.match((await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "How do I name a list?" } })).content[0].text, /^The Torah's closest rules:\n- .*[\s\S]*01_naming\.md[\s\S]*without AI/);
+  assert.match((await mcpClient.callTool({ name: "talk_to_theboringcode", arguments: { message: "How do I name a list?" } })).content[0].text, /^The Torah's closest rules:\n- .*[\s\S]*01_naming\.md[\s\S]*free-fallback mode/);
   const wholeTorahString = (await mcpClient.callTool({ name: "get_the_torah", arguments: {} })).content[0].text;
   assert.equal(wholeTorahString, getWholeTorahMarkdownString(await getValidTorahStore()));
   assert.equal(existsSync("public/the_torah.md"), false, "the build writes no Torah text file");
