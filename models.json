@@ -1,0 +1,16 @@
+{
+  "levelList": [
+    { "levelString": "light", "modelString": "claude-haiku-5-5", "effortString": "low" },
+    { "levelString": "standard", "modelString": "claude-sonnet-5-6", "effortString": "low" },
+    { "levelString": "deep", "modelString": "claude-opus-5-5", "effortString": "medium" }
+  ],
+  "levelByTaskDict": { "small_review": "standard", "normal_review": "standard", "large_review": "deep", "question": "light" },
+  "smallReviewMaxLineInteger": 50,
+  "largeReviewMinLineInteger": 500,
+  "dollarPerMillionTokenByModelDict": {
+    "claude-haiku-5-5": { "input_tokens": 0.1, "cache_creation_input_tokens": 0.125, "cache_read_input_tokens": 0.01, "output_tokens": 0.5, "longPromptMinTokenInteger": 100001, "longPromptFactorInteger": 5 },
+    "claude-sonnet-5-6": { "input_tokens": 2, "cache_creation_input_tokens": 2.5, "cache_read_input_tokens": 0.1, "output_tokens": 10 },
+    "claude-opus-5-5": { "input_tokens": 4, "cache_creation_input_tokens": 5, "cache_read_input_tokens": 0.2, "output_tokens": 20 },
+    "claude-opus-4-8": { "input_tokens": 5, "cache_creation_input_tokens": 6.25, "cache_read_input_tokens": 0.5, "output_tokens": 25 }
+  }
+}

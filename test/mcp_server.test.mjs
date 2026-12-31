@@ -20,7 +20,7 @@ mock.module("../src/agent/torah_agent.js", { namedExports: { CONTEXT_WINDOW_TOKE
   agentMessageString = messageString;
   agentMemoryString = memoryString;
   agentJiraIssueString = jiraIssueString;
-  return { replyString: "Reviewed.", usage: { output_tokens: 1000000 } };
+  return { replyString: "Reviewed.", usage: { output_tokens: 1000000, cost_microdollar: 500000 } };
 } } });
 // Only user 7 has connected Jira.
 const getJiraIssueString = async (userIdInteger, issueKeyString) => {
@@ -40,7 +40,7 @@ const { getMcpResponse } = await import("../src/agent/mcp_server.js");
 
 const { testDatabase, DB: testDatabaseBinding } = getSqliteD1Dict();
 const getAccountDict = (userIdInteger) => ({ userIdInteger, usernameString: "u", apiKeyString: "sk-ant-x", trialApiKeyString: null });
-const testWorkerEnvironment = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB: testDatabaseBinding, ACCOUNT: { getGithubAccessTokenString, getJiraIssueString } };
+const testWorkerEnvironment = { ANTHROPIC_API_KEY: "sk-ant-test-key", DB: testDatabaseBinding, ACCOUNT: { getBedrockApiKeyString: async () => null, getGithubAccessTokenString, getJiraIssueString } };
 
 async function getConnectedClient(accountDict = null) {
   const mcpClient = new Client({ name: "test", version: "1.0.0" });

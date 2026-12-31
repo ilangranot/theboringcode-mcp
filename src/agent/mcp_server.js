@@ -13,7 +13,7 @@ import { getReviewOutcomeDict } from "./review_outcome.js";
 import { getReceivedPromptString } from "../session_log/received_prompt.js";
 import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
-import { addOurSpend, isOurBudgetLeft, isToolOnOurKey } from "./our_key.js";
+import { addOurSpend, getOurModelDict, isOurBudgetLeft, isToolOnOurKey } from "./our_key.js";
 import { ISSUE_KEY_REGEX } from "./issue_key.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
@@ -159,19 +159,19 @@ async function getAnswerString(workerEnvironment, callerDict, toolCallContext, {
     addFallbackDataPoint("fallback_over_budget");
     return rememberAndGetAnswerString(`${fallbackString}\n${OVER_BUDGET_NOTE_STRING}`);
   }
-  const modelString = callerDict.isOurKey ? workerEnvironment.OUR_KEY_MODEL : undefined;
+  const modelDict = callerDict.isOurKey ? await getOurModelDict(workerEnvironment, toolString, diffString) : {};
   const memoryString = callerDict.memoryUserIdInteger ? await getSignedInMemoryString(workerEnvironment, callerDict.memoryUserIdInteger, projectString) : "";
   const jiraIssueString = issueKeyString && callerDict.memoryUserIdInteger
     ? await workerEnvironment.ACCOUNT.getJiraIssueString(callerDict.memoryUserIdInteger, issueKeyString) || `(${issueKeyString} could not be read: connect Jira on ${SITE_URL_STRING}/account, or the story is not on a connected site)` : "";
   const progressIntervalId = setInterval(() => sendProgress(toolCallContext), PROGRESS_INTERVAL_MILLISECOND_INTEGER);
   try {
-    const replyDict = await getDecidedReplyDict(workerEnvironment, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, modelString, fileDictList, memoryString, jiraIssueString },
+    const replyDict = await getDecidedReplyDict(workerEnvironment, toolString, { messageString, diffString, apiKeyString: callerDict.apiKeyString, effortString, ...modelDict, fileDictList, memoryString, jiraIssueString },
       { userIdInteger: callerDict.memoryUserIdInteger, sessionDict: callerDict.sessionDict }).catch((agentError) => {
         console.error("agent:", agentError.message);
         return null;
       });
     if (callerDict.isOurKey) await addOurSpend(workerEnvironment, replyDict?.usage).catch((spendError) => console.error("our_key_spend:", spendError.message));
-    const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(workerEnvironment, callerDict.trialUserIdInteger, replyDict.usage, modelString);
+    const isTrialOver = replyDict && callerDict.trialUserIdInteger && await isTrialOverAfterUsage(workerEnvironment, callerDict.trialUserIdInteger, replyDict.usage);
     if (!replyDict?.replyString) {
       addFallbackDataPoint("fallback_error", replyDict?.usage, replyDict?.coverageString);
       return rememberAndGetAnswerString(`${fallbackString}\n${callerDict.fallbackNoteString}`);

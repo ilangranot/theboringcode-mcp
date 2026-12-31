@@ -1,34 +1,38 @@
 // The one request to Claude that every way of answering shares: the model, its settings, and what the caller sent as tagged data.
 import Anthropic from "@anthropic-ai/sdk";
 import { getReviewFindingList, getReviewReportString } from "./torah_review.js";
-import { HAIKU_MODEL_STRING } from "../trial/free_trial.js";
+import { getCostMicrodollarInteger } from "./model_settings.js";
 
 const DEFAULT_MODEL_STRING = "claude-opus-5-5";
+const MAX_OUTPUT_TOKEN_INTEGER = 16000;
+const BEDROCK_URL_STRING = "https://bedrock-runtime.us-east-1.amazonaws.com";
+const BEDROCK_VERSION_STRING = "bedrock-2023-05-31";
 const MAX_INPUT_CHARACTER_INTEGER = 600000;
 
 /**
- * Sends one request to Claude.
+ * Sends one request to Claude: on Amazon Bedrock when there is a key for it, and on Anthropic without one or when Bedrock fails.
  *
  * @param {object} requestDict the request, by name:
  * @param {string} requestDict.apiKeyString the Anthropic key to use
+ * @param {string|null} [requestDict.bedrockApiKeyString] our Amazon Bedrock key; omit to use Anthropic only
  * @param {string} requestDict.systemString the system prompt, cached
  * @param {Array<{role: string, content: string}>} requestDict.messageList the conversation, oldest first
  * @param {string} requestDict.effortString how hard Claude thinks, e.g. "low"
  * @param {string} [requestDict.modelString] the Claude model; omit for the default
  * @param {object} [requestDict.schemaDict] a JSON schema the answer must follow; omit for free text
- * @returns {Promise<{textString: string, stopReasonString: string, usage: object}>} the answer's text, why it stopped, and its token usage
+ * @returns {Promise<{textString: string, stopReasonString: string, usage: object}>} the answer's text, why it stopped, and its token usage with the `model` that answered and its `cost_microdollar`
  */
-export async function getClaudeAnswerDict({ apiKeyString, systemString, messageList, effortString, modelString = DEFAULT_MODEL_STRING, schemaDict }) {
-  const claudeResponse = await new Anthropic({ apiKey: apiKeyString }).beta.messages.create({
-    model: modelString,
-    max_tokens: 16000,
-    // Haiku has no server-side fallback for a refusal; the callers answer without AI then.
-    ...(modelString !== HAIKU_MODEL_STRING && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
+export async function getClaudeAnswerDict({ apiKeyString, bedrockApiKeyString, systemString, messageList, effortString, modelString = DEFAULT_MODEL_STRING, schemaDict }) {
+  const requestBodyDict = {
+    max_tokens: MAX_OUTPUT_TOKEN_INTEGER,
     output_config: { effort: effortString, ...(schemaDict && { format: { type: "json_schema", schema: schemaDict } }) },
     system: [{ type: "text", text: systemString, cache_control: { type: "ephemeral" } }],
     messages: messageList,
-  });
-  return { textString: claudeResponse.content.filter((contentBlockDict) => contentBlockDict.type === "text").map((contentBlockDict) => contentBlockDict.text).join("\n").trim(), stopReasonString: claudeResponse.stop_reason, usage: claudeResponse.usage };
+  };
+  const claudeResponse = (bedrockApiKeyString && await getBedrockMessage(bedrockApiKeyString, modelString, requestBodyDict).catch((bedrockError) => console.error("bedrock:", bedrockError.message)))
+    || await getAnthropicMessage(apiKeyString, modelString, requestBodyDict);
+  return { textString: claudeResponse.content.filter((contentBlockDict) => contentBlockDict.type === "text").map((contentBlockDict) => contentBlockDict.text).join("\n").trim(), stopReasonString: claudeResponse.stop_reason,
+    usage: { ...claudeResponse.usage, model: claudeResponse.model, cost_microdollar: getCostMicrodollarInteger(claudeResponse.usage, claudeResponse.model) } };
 }
 
 /**
@@ -45,4 +49,20 @@ export function getRequestContentDict({ messageString, diffString = "", fileDict
   const contentString = [memoryString && `<memory>\n${memoryString}\n</memory>`, jiraIssueString && `<jira_issue>\n${jiraIssueString}\n</jira_issue>`,
     messageString && `<message>\n${messageString}\n</message>`, diffString && `<diff>\n${diffString}\n</diff>`, fileString, findingString].filter(Boolean).join("\n\n");
   return { contentString, findingString };
+}
+
+function getAnthropicMessage(apiKeyString, modelString, requestBodyDict) {
+  return new Anthropic({ apiKey: apiKeyString }).beta.messages.create({ model: modelString, ...requestBodyDict,
+    // Only the default model has a server-side fallback for a refusal; with another one the callers try again or answer without AI.
+    ...(modelString === DEFAULT_MODEL_STRING && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }) });
+}
+
+async function getBedrockMessage(bedrockApiKeyString, modelString, requestBodyDict) {
+  const bedrockResponse = await fetch(`${BEDROCK_URL_STRING}/model/global.anthropic.${modelString}/invoke`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${bedrockApiKeyString}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ anthropic_version: BEDROCK_VERSION_STRING, ...requestBodyDict }),
+  });
+  if (!bedrockResponse.ok) throw new Error(`${bedrockResponse.status} ${await bedrockResponse.text()}`);
+  return bedrockResponse.json();
 }
