@@ -424,7 +424,7 @@ t:others_in_the_repo a t:Rule ;
   rdfs:label "You may not be alone in the repo" ;
   t:partOf t:work_to_completion ;
   t:order 17 ;
-  t:text "Another session or a teammate may be working in the same repo. Before you start, and again before you merge or release, fetch and look at the open pull requests, the latest commits and the other sessions: the work may be done already, or the ground may have moved. Work in your own clone or worktree, on your own branch from the latest develop, one story key each. Say what you touch when it could overlap, and leave their branches, pull requests and releases to them." .
+  t:text "Another session or a teammate may be working in the same repo. Before you start, and again before you merge or release, fetch and look at the open pull requests, the latest commits and the other sessions: the work may be done already, or the ground may have moved. Work in your own clone or worktree, on your own branch from the latest base branch (e.g. develop), one story key each. Say what you touch when it could overlap, and leave their branches, pull requests and releases to them." .
 
 t:self_explanatory a t:Principle ;
   t:order 7 ;
