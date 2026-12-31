@@ -34,16 +34,18 @@ The Torah:
  * @param {Array<{role: string, content: string}>} [requestDict.historyMessageList] earlier turns of the conversation, oldest first
  * @param {string} [requestDict.effortString] how hard Claude thinks: "low" for quick reviews, "medium" (default) for conversation
  * @param {string} [requestDict.modelString] the Claude model; omit for the default
+ * @param {string|null} [requestDict.bedrockApiKeyString] our Amazon Bedrock key; omit to use Anthropic only
+ * @param {{modelString: string, effortString: string}} [requestDict.retryLevelDict] the model and effort for a second try on the decision graph; omit to try the same again
  * @param {Array<{pathString: string, contentString: string}>} [requestDict.fileDictList] the whole files the diff changes, and any others the agent asked for
  * @param {string} [requestDict.memoryString] this user's earlier rounds with you, newest first, from getMemoryString, or a marker when there are none or they could not be read; empty for an anonymous caller
  * @param {string} [requestDict.jiraIssueString] the Jira story the change is for, from getJiraIssueString; empty when there is none
  * @returns {Promise<{replyString: string, usage: object}|null>} the agent's reply and its token usage, or null when no API key is set (free-fallback mode: use the deterministic review)
  * @throws {Error} if the message, diff and files together exceed 600,000 characters
  */
-export async function getAgentReplyDict(workerEnvironment, { messageString, diffString = "", apiKeyString, historyMessageList = [], effortString = "medium", modelString, fileDictList = [], memoryString = "", jiraIssueString = "" }) {
+export async function getAgentReplyDict(workerEnvironment, { messageString, diffString = "", apiKeyString, bedrockApiKeyString, historyMessageList = [], effortString = "medium", modelString, fileDictList = [], memoryString = "", jiraIssueString = "" }) {
   if (!apiKeyString) return null;
   const { contentString, findingString } = getRequestContentDict({ messageString, diffString, fileDictList, memoryString, jiraIssueString });
-  const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ apiKeyString, effortString, modelString,
+  const { textString, stopReasonString, usage: claudeUsageDict } = await getClaudeAnswerDict({ apiKeyString, bedrockApiKeyString, effortString, modelString,
     systemString: AGENT_BRIEF_STRING + await getTorahMarkdownString(workerEnvironment), messageList: [...historyMessageList, { role: "user", content: contentString }] });
   if (stopReasonString === "refusal") return { replyString: `${findingString}\n(theboringcode.dev's agent declined to answer this one.)`.trim(), usage: claudeUsageDict };
   return { replyString: textString, usage: claudeUsageDict };

@@ -65,6 +65,31 @@ test("a refused walk is tried once more, with the reason, and both calls' tokens
   assert.match(requestBodyDictList[1].messages[0].content, /Your last answer to this was refused: context_tree was not walked\./);
 });
 
+test("on Bedrock the second try goes to the stronger model, and the cost is both models' together", async () => {
+  const requestList = [];
+  const answerDictList = [{ modelString: "claude-haiku-5-5", walkList: CLEAN_WALK_LIST.slice(1) }, { modelString: "claude-sonnet-5-6", walkList: CLEAN_WALK_LIST }];
+  globalThis.fetch = async (urlString, { headers: headerDict, body: bodyString }) => {
+    const { modelString, walkList } = answerDictList[requestList.length];
+    requestList.push({ urlString, headerDict, bodyDict: JSON.parse(bodyString) });
+    return Response.json({ model: modelString, stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ uncoveredDecisionList: [], walkList }) }], usage: { input_tokens: 1000, output_tokens: 100 } });
+  };
+  const replyDict = await getGraphReplyDict({}, "review_code_changes", { ...REQUEST_DICT, bedrockApiKeyString: "bedrock-test-key", modelString: "claude-haiku-5-5", retryLevelDict: { modelString: "claude-sonnet-5-6", effortString: "medium" } });
+  assert.match(replyDict.replyString, /^Clean: /);
+  assert.deepEqual(requestList.map(({ urlString }) => urlString), ["haiku-5-5", "sonnet-5-6"].map((nameString) => `https://bedrock-runtime.us-east-1.amazonaws.com/model/global.anthropic.claude-${nameString}/invoke`));
+  assert.deepEqual(requestList.map(({ bodyDict }) => bodyDict.output_config.effort), ["low", "medium"]);
+  assert.equal(requestList[0].headerDict.Authorization, "Bearer bedrock-test-key");
+  assert.deepEqual([replyDict.usage.model, replyDict.usage.input_tokens, replyDict.usage.cost_microdollar], ["claude-sonnet-5-6", 2000, 150 + 3000]);
+});
+
+test("when Bedrock fails, Anthropic answers the same call", async () => {
+  const requestBodyDictList = setClaudeAnswerList([{ uncoveredDecisionList: [], walkList: CLEAN_WALK_LIST }]);
+  const anthropicFetch = globalThis.fetch;
+  globalThis.fetch = (requestInput, requestOptionsDict) => (String(requestInput.url ?? requestInput).includes("bedrock") ? new Response("busy", { status: 503 }) : anthropicFetch(requestInput, requestOptionsDict));
+  const replyDict = await getGraphReplyDict({}, "review_code_changes", { ...REQUEST_DICT, bedrockApiKeyString: "bedrock-test-key", modelString: "claude-haiku-5-5" });
+  assert.match(replyDict.replyString, /^Clean: /);
+  assert.deepEqual([requestBodyDictList.length, requestBodyDictList[0].model, requestBodyDictList[0].fallbacks], [1, "claude-haiku-5-5", undefined]);
+});
+
 test("a walk that leaves the graph twice gives no answer, never one from outside the graph", async () => {
   for (const [modelAnswer, gapRegex, stopReasonString] of [
     [{ uncoveredDecisionList: [], walkList: getWalkListWith(getWalk("naming_tree", "are_names_added=no is_type_missing=yes")) }, /^no valid walk: naming_tree/],

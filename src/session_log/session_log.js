@@ -19,7 +19,7 @@ const SCHEMA_STATEMENT_STRING = "CREATE TABLE IF NOT EXISTS session_log (id INTE
   + "user_id INTEGER, oauth_client_id TEXT, caller TEXT, outcome TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, cache_write_tokens INTEGER, "
   + "ip TEXT, user_agent TEXT, accept TEXT, accept_language TEXT, referer TEXT, origin TEXT, country TEXT, region TEXT, city TEXT, postal_code TEXT, latitude TEXT, longitude TEXT, "
   + "timezone TEXT, asn INTEGER, as_organization TEXT, colo TEXT, http_protocol TEXT, tls_version TEXT, is_notrack INTEGER, "
-  + "visitor_key TEXT, review_finding_count INTEGER, is_clean_review INTEGER, is_pull_request_review INTEGER, graph_coverage TEXT, decision_path TEXT)";
+  + "visitor_key TEXT, review_finding_count INTEGER, is_clean_review INTEGER, is_pull_request_review INTEGER, graph_coverage TEXT, decision_path TEXT, model TEXT, cost_microdollar INTEGER)";
 // Added later; each may already exist.
 const SCHEMA_CHANGE_STATEMENT_LIST = [
   "ALTER TABLE session_log ADD COLUMN visitor_key TEXT",
@@ -28,6 +28,8 @@ const SCHEMA_CHANGE_STATEMENT_LIST = [
   "ALTER TABLE session_log ADD COLUMN is_pull_request_review INTEGER",
   "ALTER TABLE session_log ADD COLUMN graph_coverage TEXT",
   "ALTER TABLE session_log ADD COLUMN decision_path TEXT",
+  "ALTER TABLE session_log ADD COLUMN model TEXT",
+  "ALTER TABLE session_log ADD COLUMN cost_microdollar INTEGER",
 ];
 // What the log is searched by. Without these every search reads the whole log, and D1's free plan stops at 5 million rows a day.
 const INDEX_STATEMENT_LIST = [
@@ -166,6 +168,7 @@ async function addSessionRow(workerEnvironment, request, loggedResponse, { sessi
     status: loggedResponse.status, duration_ms: Date.now() - startMillisecondInteger, ...mcpDict, mcp_session_id: request.headers.get("mcp-session-id"),
     user_id: userIdInteger, oauth_client_id: oauthClientIdString, caller: sessionDict.callerString, outcome: sessionDict.outcomeString,
     input_tokens: usageDict.input_tokens, output_tokens: usageDict.output_tokens, cache_read_tokens: usageDict.cache_read_input_tokens, cache_write_tokens: usageDict.cache_creation_input_tokens,
+    model: usageDict.model, cost_microdollar: usageDict.cost_microdollar,
     ip: request.headers.get("cf-connecting-ip"), user_agent: request.headers.get("user-agent"), accept: request.headers.get("accept"),
     accept_language: request.headers.get("accept-language"), referer: request.headers.get("referer"), origin: request.headers.get("origin"),
     country: cfDict.country, region: cfDict.region, city: cfDict.city, postal_code: cfDict.postalCode, latitude: cfDict.latitude, longitude: cfDict.longitude, timezone: cfDict.timezone,
