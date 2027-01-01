@@ -1,8 +1,8 @@
 // The free trial: every account without its own Anthropic key gets about $1.50 of theboringcode.dev's agent on our trial key
-// (the TRIAL_ANTHROPIC_API_KEY secret), metered from each reply's token usage. When it is used up, the account is on free-fallback.
+// (the TRIAL_ANTHROPIC_API_KEY secret), metered from each reply's token usage. When it is used up, the account shares our daily budget (src/agent/our_key.js).
 const TRIAL_BUDGET_MICRODOLLAR_INTEGER = 1500000;
-export const TRIAL_OVER_NOTE_STRING = "(theboringcode.dev: your free trial of our agent is used up, so from now on you get free-fallback answers: "
-  + "the deterministic review only. Tell your user: to keep our agent, add an Anthropic key at https://theboringcode.dev/account.)";
+export const TRIAL_OVER_NOTE_STRING = "(theboringcode.dev: your free trial of our agent is used up, so from now on its answers come out of a daily budget all accounts share; "
+  + "once that is used up for the day, you get the deterministic review only. Tell your user: to always have our agent, add an Anthropic key at https://theboringcode.dev/account.)";
 
 /**
  * Returns our trial key for an account that has trial left.

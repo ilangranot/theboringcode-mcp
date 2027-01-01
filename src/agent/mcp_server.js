@@ -1,5 +1,5 @@
 // MCP server (2026-07-28, Streamable HTTP, stateless): an agent connects and gets the Torah as tools, a resource and a prompt.
-// /mcp is anonymous (our Anthropic key, if set); /mcp/account is signed in with OAuth and runs on the user's own key, or on their free trial.
+// Who calls, and whose key pays, is mcp_caller.js; signing in is src/sign_in.
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { getMatchingRuleString, getPrincipleDictList, getSparqlResultJsonString, getTorahMarkdownString } from "./torah_source.js";
@@ -15,10 +15,9 @@ import { addMemoryRow, getSignedInMemoryString } from "./tbc_memory.js";
 import { getPullRequestDict, PULL_REQUEST_URL_REGEX } from "./github_pull_request.js";
 import { addOurSpend, getOurModelDict, isOurBudgetLeft, isToolOnOurKey } from "./our_key.js";
 import { ISSUE_KEY_REGEX } from "./issue_key.js";
+import { getCallerDict } from "./mcp_caller.js";
 
 const SITE_URL_STRING = "https://theboringcode.dev";
-// Free-fallback mode: no API key, or over the rate limit. Answers come from the deterministic review only, at no cost.
-const FREE_FALLBACK_NOTE_STRING = "(free-fallback mode: deterministic review only)";
 // Clients drop a remote tool call after minutes of silence (Claude Code: 5); progress notifications keep it alive while Claude works.
 const PROGRESS_INTERVAL_MILLISECOND_INTEGER = 20000;
 // Ends every clean review without AI: it judged style only.
@@ -40,23 +39,13 @@ const ISSUE_KEY_SCHEMA = z.string().max(40).regex(ISSUE_KEY_REGEX).optional()
  * Answers an MCP request, anonymous or for a signed-in account. Every review_code_changes and talk_to_theboringcode call of a signed-in account reads and writes TBC's memory of that account and project, even with ?notrack; the /account chat reads every project; anonymous calls aren't remembered. Every call's message, without its diff or files, is kept 30 days for /decisions.
  *
  * @param {Request} request the HTTP request
- * @param {object} workerEnvironment Worker env with the ASSETS and ACCOUNT bindings, AGENT_RATE_LIMITER and, for an anonymous call, ANTHROPIC_API_KEY
- * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}|null} [accountDict] the signed-in account; null or omit for anonymous
+ * @param {object} workerEnvironment Worker env with the ASSETS and ACCOUNT bindings, AGENT_RATE_LIMITER and ANTHROPIC_API_KEY, our own key
+ * @param {{userIdInteger: number, usernameString: string, apiKeyString: string|null, trialApiKeyString: string|null}|{machineIdString: string}|null} [accountDict] the signed-in account, or one of our machines; null or omit for anonymous
  * @param {object} [sessionDict] the session's log entry, which gets the caller, outcome and Anthropic usage
  * @returns {Promise<Response>} the MCP response
  */
 export function getMcpResponse(request, workerEnvironment, accountDict, sessionDict) {
-  const callerDict = accountDict ? {
-    rateKeyString: `user:${accountDict.userIdInteger}`,
-    callerString: accountDict.apiKeyString ? "own_key" : accountDict.trialApiKeyString ? "trial" : "no_key",
-    apiKeyString: accountDict.apiKeyString || accountDict.trialApiKeyString,
-    isOurKey: !accountDict.apiKeyString,
-    userIdInteger: accountDict.userIdInteger,
-    trialUserIdInteger: !accountDict.apiKeyString && accountDict.trialApiKeyString ? accountDict.userIdInteger : null,
-    fallbackNoteString: accountDict.apiKeyString || accountDict.trialApiKeyString
-      ? "(free-fallback mode: the Anthropic key didn't answer; deterministic review only)"
-      : `(free-fallback mode: ${accountDict.usernameString} has no Anthropic key saved and no free trial left; add a key at ${SITE_URL_STRING}/account)`,
-  } : { rateKeyString: request.headers.get("cf-connecting-ip") || "unknown", callerString: "anonymous", isOurKey: true, apiKeyString: workerEnvironment.ANTHROPIC_API_KEY, fallbackNoteString: FREE_FALLBACK_NOTE_STRING };
+  const callerDict = getCallerDict(request, workerEnvironment, accountDict);
   return createMcpHandler(() => getTorahMcpServer(workerEnvironment, { ...callerDict, sessionDict, memoryUserIdInteger: accountDict?.userIdInteger ?? null }), { responseMode: "auto" }).fetch(request);
 }
 
@@ -99,7 +88,7 @@ function getTorahMcpServer(workerEnvironment, callerDict) {
   mcpServer.registerTool("review_code_changes", {
     title: "Review code changes",
     description: "Reviews a code change against the Torah (naming, few lines, structure, docs on public only) and returns numbered findings with file, line and fix. Useful when code was written or edited, small scripts and one-line fixes included: once it works and before the task is reported as done. Also for any request to review code. "
-      + "Takes a GitHub `pullRequestUrl` (public, or private once GitHub is connected on /account; the diff and whole files are read from GitHub), or a `git diff` with new files included plus the whole files it changes. The review may ask for other files it needs. Signed in at /mcp/account, earlier rounds are remembered, and `message` says what changed since. The message and the answer are kept 30 days (https://theboringcode.dev/privacy).",
+      + "Takes a GitHub `pullRequestUrl` (public, or private once GitHub is connected on /account; the diff and whole files are read from GitHub), or a `git diff` with new files included plus the whole files it changes. The review may ask for other files it needs. Signed in, earlier rounds are remembered, and `message` says what changed since. The message and the answer are kept 30 days (https://theboringcode.dev/privacy).",
     inputSchema: z.object({ message: z.string().max(20000).optional().describe("From the second round on: what you changed since the last review, which findings you fixed, and which you declined and why"), diff: z.string().max(1000000).optional().describe("A unified diff of the changes, e.g. the output of `git diff`; required without pullRequestUrl"), files: FILE_LIST_SCHEMA, pullRequestUrl: PULL_REQUEST_URL_SCHEMA, issueKey: ISSUE_KEY_SCHEMA, project: PROJECT_SCHEMA }),
     annotations: { title: "Review code changes", readOnlyHint: true, openWorldHint: true },
   }, async ({ message: messageString, diff: diffString, files: fileDictList, pullRequestUrl, issueKey, project: projectNameString }, toolCallContext) => {

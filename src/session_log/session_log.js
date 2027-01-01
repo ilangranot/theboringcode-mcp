@@ -116,7 +116,7 @@ export async function getUsageRowListByUserId(workerEnvironment, userIdInteger, 
     + "COALESCE(SUM(input_tokens), 0) AS inputTokenInteger, COALESCE(SUM(output_tokens), 0) AS outputTokenInteger, "
     + "COALESCE(SUM(cache_read_tokens), 0) AS cacheReadTokenInteger, COALESCE(SUM(cache_write_tokens), 0) AS cacheWriteTokenInteger, "
     + "COALESCE(MAX(COALESCE(input_tokens, 0) + COALESCE(cache_read_tokens, 0) + COALESCE(cache_write_tokens, 0)), 0) AS largestCallPromptTokenInteger FROM session_log "
-    + "WHERE user_id = ? AND created_at > ? AND status < 400 AND (path = '/api/chat' OR (session_type = 'mcp_account' AND mcp_tool IS NOT NULL)) GROUP BY surfaceString ORDER BY callInteger DESC")
+    + "WHERE user_id = ? AND created_at > ? AND status < 400 AND (path = '/api/chat' OR (session_type IN ('mcp', 'mcp_account') AND mcp_tool IS NOT NULL)) GROUP BY surfaceString ORDER BY callInteger DESC")
     .bind(userIdInteger, new Date(Date.now() - dayInteger * DAY_MILLISECOND_INTEGER).toISOString()).all();
   return usageRowList;
 }

@@ -218,3 +218,19 @@ test("on our key only the tools of OUR_KEY_TOOLS use Claude, on the model the se
   await ownKeyClient.close();
   Object.keys(settingDict).forEach((settingNameString) => delete testWorkerEnvironment[settingNameString]);
 });
+
+test("an account without a key or trial, and our machines, get our agent on our key within the same daily dollars", async () => {
+  Object.assign(testWorkerEnvironment, { OUR_KEY_MODEL: "claude-haiku-5-5", OUR_KEY_DAILY_DOLLARS: "1000" });
+  for (const callerDict of [{ userIdInteger: 11, usernameString: "u", apiKeyString: null, trialApiKeyString: null }, { machineIdString: "test-machine" }]) {
+    const mcpClient = await getConnectedClient(callerDict);
+    const getSpentMicrodollarInteger = () => testDatabase.prepare("SELECT COALESCE(SUM(microdollar), 0) AS spentInteger FROM our_key_spend").get().spentInteger;
+    const spentBeforeInteger = getSpentMicrodollarInteger();
+    agentModelString = undefined;
+    assert.equal((await mcpClient.callTool({ name: "review_code_changes", arguments: { diff: "a diff" } })).content[0].text, "Reviewed.");
+    assert.equal(agentModelString, "claude-haiku-5-5");
+    assert.equal(getSpentMicrodollarInteger() - spentBeforeInteger, 500000);
+    await mcpClient.close();
+  }
+  delete testWorkerEnvironment.OUR_KEY_MODEL;
+  delete testWorkerEnvironment.OUR_KEY_DAILY_DOLLARS;
+});

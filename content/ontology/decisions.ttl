@@ -384,7 +384,7 @@ t:say_out_of_scope a t:Action ;
 t:explain_tools a t:Action ;
   rdfs:label "TBC's tools" ;
   t:outcome "guidance" ;
-  t:text "MCP server: https://mcp.theboringcode.dev/mcp (no sign-in), or https://mcp.theboringcode.dev/mcp/account (signed in, with memory). Tools: get_the_torah and list_principles (the rules), query_the_torah (SPARQL), walk_the_graph (the decisions, step by step), review_code_changes (send a diff and its whole files, or a pull request URL) and talk_to_theboringcode (ask anything)." .
+  t:text "MCP server: https://mcp.theboringcode.dev/mcp, or https://mcp.theboringcode.dev/mcp/account, which always signs in; signed in, TBC has memory. Tools: get_the_torah and list_principles (the rules), query_the_torah (SPARQL), walk_the_graph (the decisions, step by step), review_code_changes (send a diff and its whole files, or a pull request URL) and talk_to_theboringcode (ask anything)." .
 
 t:explain_memory a t:Action ;
   rdfs:label "TBC's memory" ;

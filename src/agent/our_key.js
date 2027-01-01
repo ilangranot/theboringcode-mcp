@@ -1,4 +1,4 @@
-// What our own keys pay for: anonymous calls and free trials. Three settings in wrangler.jsonc: OUR_KEY_TOOLS (the tools that may use Claude, comma-separated),
+// What our own keys pay for: free trials, accounts whose trial is over, our machines and, where /mcp needs no sign-in, anonymous calls. Three settings in wrangler.jsonc: OUR_KEY_TOOLS (the tools that may use Claude, comma-separated),
 // OUR_KEY_DAILY_DOLLARS, and OUR_KEY_MODEL. While OUR_KEY_MODEL is set, that one model does all the work, on Anthropic; without it, models.json gives each task its model, on Amazon Bedrock.
 // An unset tools or dollars setting restricts nothing.
 import { getTryLevelDictList } from "./model_settings.js";

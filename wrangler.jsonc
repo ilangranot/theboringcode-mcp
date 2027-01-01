@@ -7,10 +7,12 @@
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
   "workers_dev": false,
   // GRAPH_WALK "on": every review and answer walks the decision graph (docs/decision_graph.md); "off" answers from the whole Torah instead
-  // Our keys (anonymous calls, free trials): which tools may use Claude, which model, and how many dollars a day (src/agent/our_key.js).
+  // Our keys (free trials, accounts without a key, our machines, anonymous calls): which tools may use Claude, which model, and how many dollars a day (src/agent/our_key.js).
   // Remove OUR_KEY_MODEL to let models.json pick a model per task, on Amazon Bedrock; set it to go back to one model. To stop paying for AI answers to questions: take talk_to_theboringcode out of OUR_KEY_TOOLS.
   // Keep them the same in the website's wrangler.jsonc.
-  "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes,talk_to_theboringcode", "OUR_KEY_DAILY_DOLLARS": "10", "MCP_ORIGIN": "https://mcp.theboringcode.dev", "SITE_ORIGIN": "https://theboringcode.dev" },
+  // SIGN_IN_REQUIRED "on": /mcp and /review need an account, as /mcp/account always does. Keep it the same in the website's wrangler.jsonc.
+  // MACHINE_TOKEN_ISSUER: the Auth0 tenant that gives our own machines their tokens (src/sign_in/machine_token.js); not a secret
+  "vars": { "GRAPH_WALK": "on", "SIGN_IN_REQUIRED": "off", "OUR_KEY_TOOLS": "review_code_changes,talk_to_theboringcode", "OUR_KEY_DAILY_DOLLARS": "10", "MCP_ORIGIN": "https://mcp.theboringcode.dev", "SITE_ORIGIN": "https://theboringcode.dev" },
   // No secrets here: accounts, keys and sign-in are the website's, behind its AccountService
   "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev", "entrypoint": "AccountService" }],
   // Shared with the website, whose /decisions, /account and dashboard read what is logged here
@@ -25,7 +27,7 @@
   "env": {
     // Every merge to develop lands here first, next to staging.theboringcode.dev and its database
     "staging": {
-      "vars": { "GRAPH_WALK": "on", "OUR_KEY_TOOLS": "review_code_changes,talk_to_theboringcode", "OUR_KEY_DAILY_DOLLARS": "5", "MCP_ORIGIN": "https://mcp-staging.theboringcode.dev", "SITE_ORIGIN": "https://staging.theboringcode.dev" },
+      "vars": { "GRAPH_WALK": "on", "SIGN_IN_REQUIRED": "on", "MACHINE_TOKEN_ISSUER": "https://dev-3mmlwofopc0fllh4.us.auth0.com/", "OUR_KEY_TOOLS": "review_code_changes,talk_to_theboringcode", "OUR_KEY_DAILY_DOLLARS": "5", "MCP_ORIGIN": "https://mcp-staging.theboringcode.dev", "SITE_ORIGIN": "https://staging.theboringcode.dev" },
       "services": [{ "binding": "ACCOUNT", "service": "theboringcode-dev-staging", "entrypoint": "AccountService" }],
       "d1_databases": [{ "binding": "DB", "database_name": "theboringcode-dev-staging", "database_id": "19d414b6-1fee-44bf-b9f0-501316d54492" }],
       "analytics_engine_datasets": [
