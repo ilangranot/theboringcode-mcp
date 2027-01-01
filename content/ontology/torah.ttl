@@ -211,6 +211,12 @@ t:boring_and_descriptive a t:Statement ;
   t:order 6 ;
   t:text "Build boring and descriptive code." .
 
+t:one_source_of_truth a t:Rule ;
+  rdfs:label "One source of truth" ;
+  t:partOf t:structure ;
+  t:order 7 ;
+  t:text "Keep each fact in exactly one place: derive counts, flags and totals from the collection that holds the data instead of tracking them in a parallel field. When you add a structure that makes an old one redundant, remove the old one, because two copies of the same state drift apart on the next change." .
+
 t:docs a t:Principle ;
   t:order 4 ;
   t:fileName "04_docs.md" ;
@@ -491,3 +497,9 @@ public class StudentDiscount implements Discount {
 
 // The caller never asks which discount it is.
 invoice.setTotal(discount.getDiscountedPriceFrom(price));""" .
+
+t:reference_constants_not_literal_values a t:Rule ;
+  rdfs:label "Reference constants not literal values" ;
+  t:partOf t:self_explanatory ;
+  t:order 8 ;
+  t:text "When a named constant or enum member exists, refer to it instead of retyping its literal value. The compiler then catches a rename or removal, and the name explains itself without a comment." .
