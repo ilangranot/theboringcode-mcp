@@ -18,7 +18,7 @@ What it can do, the plugin, the hook and the GitHub Action: [theboringcode-dev](
 
 - **Every call:** a log line with the time, IP address, client, tool, outcome and tokens. It has no expiry date.
 - **Every review and question:** up to 2,000 characters of the message and 8,000 of the answer, for 30 days. The answer can quote your code. Of a diff sent without signing in, only its size is kept.
-- **Signed in (`/mcp/account`):** also the start of each diff, for 30 days, so the next review remembers the last one. You can delete it at [/account](https://theboringcode.dev/account).
+- **Signed in (`/mcp` or `/mcp/account`):** also the start of each diff, for 30 days, so the next review remembers the last one. You can delete it at [/account](https://theboringcode.dev/account).
 - **Who else gets it:** reviews are written by Claude, so the change goes to Anthropic.
 
 The full policy: [privacy](https://theboringcode.dev/privacy).
