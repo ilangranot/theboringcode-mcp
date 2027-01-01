@@ -491,3 +491,9 @@ public class StudentDiscount implements Discount {
 
 // The caller never asks which discount it is.
 invoice.setTotal(discount.getDiscountedPriceFrom(price));""" .
+
+t:reference_constants_not_literal_values a t:Rule ;
+  rdfs:label "Reference constants not literal values" ;
+  t:partOf t:self_explanatory ;
+  t:order 8 ;
+  t:text "When a named constant or enum member exists, refer to it instead of retyping its literal value. The compiler then catches a rename or removal, and the name explains itself without a comment." .
