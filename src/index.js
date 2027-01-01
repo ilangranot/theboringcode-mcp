@@ -1,19 +1,30 @@
-// theboringcode.dev's MCP server: /mcp (anonymous) and /mcp/account (signed in) for agents, and /review (POST a diff) for hooks and CI.
+// theboringcode.dev's MCP server: /mcp and /mcp/account (always signed in) for agents, and /review (POST a diff) for hooks and CI. SIGN_IN_REQUIRED "on" makes /mcp and /review need an account too.
 // The website (github.com/ilangranot/theboringcode-dev) keeps accounts, sign-in and every secret; this Worker asks its AccountService over a private Service Binding.
 // The website also passes its old addresses, theboringcode.dev/mcp and /review, to this Worker, so a request's host can be either one.
-import { OAuthResourceServer } from "@cloudflare/workers-oauth-provider";
 import { getMcpResponse } from "./agent/mcp_server.js";
 import { getReviewResponse } from "./agent/review_endpoint.js";
 import { getLoggedResponse } from "./session_log/session_log.js";
+import { getSignedInMcpResponse, isSignInRequired } from "./sign_in/mcp_sign_in.js";
+import { getSignedInReviewResponse } from "./sign_in/review_sign_in.js";
 
+const MCP_PATH_STRING = "/mcp";
 const ACCOUNT_MCP_PATH_STRING = "/mcp/account";
-const accountMcpServerDict = {};
-const ROUTE_HANDLER_DICT = {
-  "/mcp": async (request, workerEnvironment, executionContext) => getMcpResponse(request, await getAnonymousEnv(workerEnvironment), null, executionContext.sessionDict),
-  "/review": (request, workerEnvironment, executionContext) => getReviewResponse(request, workerEnvironment, executionContext.sessionDict),
-  [ACCOUNT_MCP_PATH_STRING]: getAccountMcpServerResponse,
-  [`/.well-known/oauth-protected-resource${ACCOUNT_MCP_PATH_STRING}`]: getAccountMcpServerResponse,
+const METADATA_PATH_PREFIX_STRING = "/.well-known/oauth-protected-resource";
+const ACCOUNT_ROUTE_HANDLER_DICT = {
+  [ACCOUNT_MCP_PATH_STRING]: getAccountPathResponse,
+  [`${METADATA_PATH_PREFIX_STRING}${ACCOUNT_MCP_PATH_STRING}`]: getAccountPathResponse,
   "/": (request, workerEnvironment) => Response.redirect(workerEnvironment.SITE_ORIGIN, 302),
+};
+const OPEN_ROUTE_HANDLER_DICT = {
+  ...ACCOUNT_ROUTE_HANDLER_DICT,
+  [MCP_PATH_STRING]: async (request, workerEnvironment, executionContext) => getMcpResponse(request, await getEnvWithOurKey(workerEnvironment), null, executionContext.sessionDict),
+  "/review": (request, workerEnvironment, executionContext) => getReviewResponse(request, workerEnvironment, executionContext.sessionDict),
+};
+const SIGN_IN_ROUTE_HANDLER_DICT = {
+  ...ACCOUNT_ROUTE_HANDLER_DICT,
+  [MCP_PATH_STRING]: getSignedInPathResponse,
+  [`${METADATA_PATH_PREFIX_STRING}${MCP_PATH_STRING}`]: getSignedInPathResponse,
+  "/review": getSignedInReviewResponse,
 };
 
 export default {
@@ -31,7 +42,7 @@ export default {
 function getRoutedResponse(request, workerEnvironment, executionContext) {
   const requestUrl = new URL(request.url);
   if (isUnencryptedRequest(requestUrl, workerEnvironment)) return getHttpsRedirectResponse(requestUrl);
-  const routeHandler = ROUTE_HANDLER_DICT[requestUrl.pathname];
+  const routeHandler = (isSignInRequired(workerEnvironment) ? SIGN_IN_ROUTE_HANDLER_DICT : OPEN_ROUTE_HANDLER_DICT)[requestUrl.pathname];
   return routeHandler ? routeHandler(request, workerEnvironment, executionContext) : new Response("Not found. The MCP server is at /mcp.\n", { status: 404 });
 }
 
@@ -46,33 +57,16 @@ function getHttpsRedirectResponse(requestUrl) {
   return Response.redirect(httpsUrl.toString(), 308);
 }
 
-async function getAnonymousEnv(workerEnvironment) {
+async function getAccountPathResponse(request, workerEnvironment, executionContext) {
+  return getSignedInMcpResponse(request, await getEnvWithOurKey(workerEnvironment), executionContext, ACCOUNT_MCP_PATH_STRING);
+}
+
+async function getSignedInPathResponse(request, workerEnvironment, executionContext) {
+  return getSignedInMcpResponse(request, await getEnvWithOurKey(workerEnvironment), executionContext, MCP_PATH_STRING);
+}
+
+async function getEnvWithOurKey(workerEnvironment) {
   return { ...workerEnvironment, ANTHROPIC_API_KEY: await workerEnvironment.ACCOUNT.getAnonymousApiKeyString() };
-}
-
-function getAccountMcpServerResponse(request, workerEnvironment, executionContext) {
-  const originString = new URL(request.url).origin;
-  if (![workerEnvironment.MCP_ORIGIN, workerEnvironment.SITE_ORIGIN].includes(originString)) return new Response("Not found.\n", { status: 404 });
-  return getAccountMcpServer(originString, workerEnvironment.SITE_ORIGIN).fetch(request, workerEnvironment, executionContext);
-}
-
-function getAccountMcpServer(originString, siteOriginString) {
-  return accountMcpServerDict[originString] ??= new OAuthResourceServer({
-    resourceMetadata: { resource: `${originString}${ACCOUNT_MCP_PATH_STRING}`, authorization_servers: [siteOriginString] },
-    requiredScopes: ["mcp"],
-    validateToken: getTokenValidator,
-    handler: { fetch: getAccountMcpResponse },
-  });
-}
-
-function getTokenValidator(workerEnvironment) {
-  return (resourceString, tokenString) => workerEnvironment.ACCOUNT.validateToken(resourceString, tokenString);
-}
-
-async function getAccountMcpResponse(request, workerEnvironment, executionContext) {
-  const accountDict = await workerEnvironment.ACCOUNT.getAccountDict(executionContext.props.userIdInteger);
-  if (!accountDict) return new Response("This account was deleted. Connect again.", { status: 401 });
-  return getMcpResponse(request, workerEnvironment, accountDict, executionContext.sessionDict);
 }
 
 async function getVisitorDict(request, workerEnvironment, executionContext) {

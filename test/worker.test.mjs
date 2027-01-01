@@ -1,25 +1,19 @@
 // Integration tests: boots the real Worker next to a stub of the website's AccountService and calls it as an agent, a hook and a browser do.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { unstable_startWorker } from "wrangler";
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { existsSync } from "node:fs";
 import { getValidTorahStore } from "../scripts/ontology/torah_graph.mjs";
 import { getWholeTorahMarkdownString } from "../src/agent/torah_markdown.js";
+import { getConnectedClient as getClientConnectedTo, getStartedAccountWorker, getStartedWorkerByHost, getToolTextString } from "./started_worker.mjs";
 
 const MCP_URL_STRING = "https://mcp.theboringcode.dev";
 const SITE_URL_STRING = "https://theboringcode.dev";
 const PREFIX_STRING = "PREFIX t: <https://theboringcode.dev/ontology#> ";
-// Where the local Workers find each other, for the Service Binding between them.
-const REGISTRY_DIR_STRING = mkdtempSync(join(tmpdir(), "worker-registry-"));
 let accountWorker;
 let workerDict;
 
 before(async () => {
-  accountWorker = await unstable_startWorker({ config: "test/account_service_stub/wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING } });
-  await accountWorker.ready;
+  accountWorker = await getStartedAccountWorker();
   workerDict = { [MCP_URL_STRING]: await getStartedWorkerByHost("mcp.theboringcode.dev"), [SITE_URL_STRING]: await getStartedWorkerByHost("theboringcode.dev") };
 });
 after(() => Promise.all([accountWorker, ...Object.values(workerDict ?? {})].map((startedWorker) => startedWorker?.dispose())));
@@ -61,6 +55,8 @@ test("/review answers a diff in plain text, / leads to the website, and nothing 
   const homeResponse = await getResponse("/", { redirect: "manual" });
   assert.deepEqual([homeResponse.status, homeResponse.headers.get("location")], [302, `${SITE_URL_STRING}/`]);
   assert.equal((await getResponse("/the_torah.md")).status, 404);
+  // Nothing to sign in to while /mcp is open.
+  assert.equal((await getResponse("/.well-known/oauth-protected-resource/mcp")).status, 404);
 });
 
 test("MCP: a client connects to /mcp, finds the tools, gets the Torah and one principle", async () => {
@@ -99,28 +95,13 @@ test("/review: a diff in, Torah findings out as text; empty when clean; POST onl
 });
 
 test("unencrypted calls are sent to https as they are", async () => {
-  const httpWorker = await getStartedWorkerByHost("mcp.theboringcode.dev", false);
+  const httpWorker = await getStartedWorkerByHost("mcp.theboringcode.dev", { isSecure: false });
   // The Worker sees http; wrangler rewrites the location to the scheme fetched here.
   const mcpResponse = await httpWorker.fetch(`${MCP_URL_STRING}/mcp?notrack`, { method: "POST", body: "{}", redirect: "manual" });
   await httpWorker.dispose();
   assert.deepEqual([mcpResponse.status, mcpResponse.headers.get("location")], [308, `${MCP_URL_STRING}/mcp?notrack`]);
 });
 
-// persist false: each copy has its own database; copies that share one lock each other out.
-async function getStartedWorkerByHost(hostString, isSecure = true) {
-  const startedWorker = await unstable_startWorker({ config: "wrangler.jsonc", dev: { server: { port: 0 }, inspector: false, registry: REGISTRY_DIR_STRING, persist: false, origin: { hostname: hostString, secure: isSecure } } });
-  await startedWorker.ready;
-  return startedWorker;
-}
-
-async function getConnectedClient(originString, pathString, tokenString) {
-  const mcpClient = new Client({ name: "test", version: "1.0.0" });
-  await mcpClient.connect(new StreamableHTTPClientTransport(new URL(`${originString}${pathString}`), {
-    fetch: (requestUrl, requestOptionsDict) => workerDict[originString].fetch(requestUrl, { ...requestOptionsDict, headers: { ...Object.fromEntries(new Headers(requestOptionsDict?.headers)), ...(tokenString && { Authorization: `Bearer ${tokenString}` }) } }),
-  }));
-  return mcpClient;
-}
-
-async function getToolTextString(mcpClient, toolString, argumentDict) {
-  return (await mcpClient.callTool({ name: toolString, arguments: argumentDict })).content[0].text;
+function getConnectedClient(originString, pathString, tokenString) {
+  return getClientConnectedTo(workerDict[originString], `${originString}${pathString}`, tokenString);
 }

@@ -28,6 +28,7 @@ The full policy: [privacy](https://theboringcode.dev/privacy).
 | Path | What it is |
 |---|---|
 | `src/agent/` | The MCP tools, `/review`, the agent and its memory |
+| `src/sign_in/` | Signing in: people through the website, our own machines through Auth0, the hook and CI with a review token |
 | `src/decisions/` | The [decision graph](docs/decision_graph.md) every review and answer walks |
 | `src/session_log/` | The log and the 30-day prompts behind [/decisions](https://theboringcode.dev/decisions) |
 | `content/ontology/` | The Torah and the decision trees, as a graph. Edit the Torah here; its Markdown is rendered from it on request, never written to a file |
@@ -39,6 +40,12 @@ The full policy: [privacy](https://theboringcode.dev/privacy).
 - **They share a database**, so the website can show and delete what is logged here.
 - **The website uses this repo as a package**, pinned to a commit, for its chat and its Torah pages. After a change to the Torah, move the pin in its `package.json`.
 - **Old addresses keep working:** the website passes `theboringcode.dev/mcp`, `/mcp/account` and `/review` to this Worker.
+
+## Who gets in
+
+- **`/mcp/account`** always needs an account. **`/mcp`** and **`/review`** need one where `SIGN_IN_REQUIRED` is `"on"` in `wrangler.jsonc`: staging now, production later.
+- **Agents** sign in with OAuth when they connect. **The hook and the GitHub Action** send a review token from [/account](https://theboringcode.dev/account).
+- **Our own machines** send a token from Auth0 (client credentials, audience `<MCP_ORIGIN>/mcp`). This Worker checks it with Auth0's public keys, so it holds no secret.
 
 ## Work on it
 
