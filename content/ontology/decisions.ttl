@@ -30,14 +30,14 @@ t:structure_tree a t:DecisionTree ;
   t:order 3 ;
   t:tool "review_code_changes" ;
   t:outcome "finding" ;
-  t:startsAt t:is_logic_added .
+  t:startsAt t:which_structure_problem .
 
 t:docs_tree a t:DecisionTree ;
   rdfs:label "Docs" ;
   t:order 4 ;
   t:tool "review_code_changes" ;
   t:outcome "finding" ;
-  t:startsAt t:is_doc_wrong .
+  t:startsAt t:which_doc_problem .
 
 t:standards_tree a t:DecisionTree ;
   rdfs:label "Standards" ;
@@ -51,7 +51,7 @@ t:self_explanatory_tree a t:DecisionTree ;
   t:order 6 ;
   t:tool "review_code_changes" ;
   t:outcome "finding" ;
-  t:startsAt t:is_code_unclear .
+  t:startsAt t:which_clarity_problem .
 
 t:story_tree a t:DecisionTree ;
   rdfs:label "The story" ;
@@ -130,14 +130,8 @@ t:is_change_unrelated a t:Decision ;
 t:is_change_unrelated__yes a t:Answer ; t:fromDecision t:is_change_unrelated ; t:order 1 ; t:key "yes" ; rdfs:label "Unrelated lines" ; t:next t:minimal_changes .
 t:is_change_unrelated__no a t:Answer ; t:fromDecision t:is_change_unrelated ; t:order 2 ; t:key "no" ; rdfs:label "Only what it needs" ; t:next t:nothing_to_fix .
 
-t:is_logic_added a t:Decision ;
-  t:question "Does the change add or move methods, classes or files, or keep a fact the code already holds in a second place?" .
-
-t:is_logic_added__yes a t:Answer ; t:fromDecision t:is_logic_added ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:which_structure_problem .
-t:is_logic_added__no a t:Answer ; t:fromDecision t:is_logic_added ; t:order 2 ; t:key "no" ; rdfs:label "Structure is as it was" ; t:next t:nothing_to_fix .
-
 t:which_structure_problem a t:Decision ;
-  t:question "Which structure problem is there?" .
+  t:question "Which structure problem does the change add?" .
 
 t:which_structure_problem__public_below_private a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 1 ; t:key "public_below_private" ; rdfs:label "A public method sits below a private one" ; t:next t:public_on_top .
 t:which_structure_problem__private_above_public a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 2 ; t:key "private_above_public" ; rdfs:label "A private method sits among the public ones" ; t:next t:private_at_bottom .
@@ -146,19 +140,14 @@ t:which_structure_problem__tangled a t:Answer ; t:fromDecision t:which_structure
 t:which_structure_problem__one_source_of_truth a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 5 ; t:key "one_source_of_truth" ; rdfs:label "The same fact is kept in two places: a count, flag or total beside the data it comes from, or an old structure a new one replaces" ; t:next t:one_source_of_truth .
 t:which_structure_problem__none a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 6 ; t:key "none" ; rdfs:label "None of these" ; t:next t:nothing_to_fix .
 
-t:is_doc_wrong a t:Decision ;
-  t:question "Is documentation missing, out of date with the code, or there where it should not be?" .
-
-t:is_doc_wrong__yes a t:Answer ; t:fromDecision t:is_doc_wrong ; t:order 1 ; t:key "yes" ; rdfs:label "There is a problem" ; t:next t:which_doc_problem .
-t:is_doc_wrong__no a t:Answer ; t:fromDecision t:is_doc_wrong ; t:order 2 ; t:key "no" ; rdfs:label "Docs are as they should be" ; t:next t:nothing_to_fix .
-
 t:which_doc_problem a t:Decision ;
-  t:question "Which documentation problem is it?" .
+  t:question "Which documentation problem does the change add or leave in what it touches?" .
 
 t:which_doc_problem__public_undocumented a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 1 ; t:key "public_undocumented" ; rdfs:label "A public method lacks its description, params, return or throws" ; t:next t:public_method_docs_only .
 t:which_doc_problem__outdated a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 2 ; t:key "outdated" ; rdfs:label "A public method's docs no longer match what it does" ; t:next t:public_method_docs_only .
 t:which_doc_problem__private_documented a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 3 ; t:key "private_documented" ; rdfs:label "A private method has docs" ; t:next t:no_private_docs .
 t:which_doc_problem__no_tldr a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 4 ; t:key "no_tldr" ; rdfs:label "Text for humans does not start with the point" ; t:next t:tldr_first .
+t:which_doc_problem__none a t:Answer ; t:fromDecision t:which_doc_problem ; t:order 5 ; t:key "none" ; rdfs:label "None of these" ; t:next t:nothing_to_fix .
 
 t:is_pipeline_changed a t:Decision ;
   t:question "Does the change touch a CI/CD pipeline?" .
@@ -180,16 +169,11 @@ t:is_below_best_practice a t:Decision ;
   t:question "Does the change work against an industry standard or best practice: a bug, a security hole, a deprecated way?" .
 
 t:is_below_best_practice__yes a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 1 ; t:key "yes" ; rdfs:label "It does" ; t:next t:best_practice .
-t:is_below_best_practice__no a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 2 ; t:key "no" ; rdfs:label "It follows good practice" ; t:next t:nothing_to_fix .
-
-t:is_code_unclear a t:Decision ;
-  t:question "Does code the change adds clearly not explain itself, so a reader has to stop and work out what it does, or retype the value of a constant that exists?" .
-
-t:is_code_unclear__yes a t:Answer ; t:fromDecision t:is_code_unclear ; t:order 1 ; t:key "yes" ; rdfs:label "It does not explain itself" ; t:next t:which_clarity_problem .
-t:is_code_unclear__no a t:Answer ; t:fromDecision t:is_code_unclear ; t:order 2 ; t:key "no" ; rdfs:label "It reads once, top to bottom" ; t:next t:nothing_to_fix .
+t:is_below_best_practice__test_that_new_code_is_reached a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 2 ; t:key "test_that_new_code_is_reached" ; rdfs:label "Something new that no entry point reaches, or an earlier condition filters out" ; t:next t:test_that_new_code_is_reached .
+t:is_below_best_practice__no a t:Answer ; t:fromDecision t:is_below_best_practice ; t:order 3 ; t:key "no" ; rdfs:label "It follows good practice" ; t:next t:nothing_to_fix .
 
 t:which_clarity_problem a t:Decision ;
-  t:question "What makes it hard to read?" .
+  t:question "What clearly keeps the code the change adds from explaining itself?" .
 
 t:which_clarity_problem__too_much_in_one a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 1 ; t:key "too_much_in_one" ; rdfs:label "A function does several jobs, or a file holds several concerns" ; t:next t:more_functions_more_files .
 t:which_clarity_problem__too_large a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 2 ; t:key "too_large" ; rdfs:label "The change adds to a file, class or module that is already too large to maintain" ; t:next t:refactor_when_too_large .
@@ -198,6 +182,7 @@ t:which_clarity_problem__branches_on_type a t:Answer ; t:fromDecision t:which_cl
 t:which_clarity_problem__against_the_language a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 5 ; t:key "against_the_language" ; rdfs:label "It is not how the language's creators recommend to write it" ; t:next t:language_creators_way .
 t:which_clarity_problem__needs_explaining a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 6 ; t:key "needs_explaining" ; rdfs:label "A trick or a dense expression needs a comment to be understood" ; t:next t:code_explains_itself .
 t:which_clarity_problem__reference_constants_not_literal_values a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 7 ; t:key "reference_constants_not_literal_values" ; rdfs:label "A literal value retypes a named constant or enum member that exists" ; t:next t:reference_constants_not_literal_values .
+t:which_clarity_problem__none a t:Answer ; t:fromDecision t:which_clarity_problem ; t:order 8 ; t:key "none" ; rdfs:label "None of these: it reads once, top to bottom" ; t:next t:nothing_to_fix .
 
 t:is_story_given a t:Decision ;
   t:question "Is there a <jira_issue> block?" .
@@ -252,10 +237,11 @@ t:what_is_asked__pipeline a t:Answer ; t:fromDecision t:what_is_asked ; t:order 
 t:what_is_asked__work a t:Answer ; t:fromDecision t:what_is_asked ; t:order 6 ; t:key "work" ; rdfs:label "How to plan, track, finish or report work" ; t:next t:which_work_topic .
 t:what_is_asked__learning a t:Answer ; t:fromDecision t:what_is_asked ; t:order 7 ; t:key "learning" ; rdfs:label "Teaching an agent, or learning from corrections" ; t:next t:which_learning_topic .
 t:what_is_asked__boring a t:Answer ; t:fromDecision t:what_is_asked ; t:order 8 ; t:key "boring" ; rdfs:label "Boring code in general, or how to make code explain itself" ; t:next t:which_boring_topic .
-t:what_is_asked__other_engineering a t:Answer ; t:fromDecision t:what_is_asked ; t:order 9 ; t:key "other_engineering" ; rdfs:label "Any other software engineering topic, which no rule names" ; t:next t:best_practice .
-t:what_is_asked__tbc a t:Answer ; t:fromDecision t:what_is_asked ; t:order 10 ; t:key "tbc" ; rdfs:label "theboringcode.dev itself" ; t:next t:which_tbc_topic .
-t:what_is_asked__unclear a t:Answer ; t:fromDecision t:what_is_asked ; t:order 11 ; t:key "unclear" ; rdfs:label "The question can't be answered without knowing more" ; t:next t:ask_what_is_missing .
-t:what_is_asked__out_of_scope a t:Answer ; t:fromDecision t:what_is_asked ; t:order 12 ; t:key "out_of_scope" ; rdfs:label "Not software engineering, nor theboringcode.dev" ; t:next t:say_out_of_scope .
+t:what_is_asked__test_that_new_code_is_reached a t:Answer ; t:fromDecision t:what_is_asked ; t:order 9 ; t:key "test_that_new_code_is_reached" ; rdfs:label "Test that new code is reached" ; t:next t:test_that_new_code_is_reached .
+t:what_is_asked__other_engineering a t:Answer ; t:fromDecision t:what_is_asked ; t:order 10 ; t:key "other_engineering" ; rdfs:label "Any other software engineering topic, which no rule names" ; t:next t:best_practice .
+t:what_is_asked__tbc a t:Answer ; t:fromDecision t:what_is_asked ; t:order 11 ; t:key "tbc" ; rdfs:label "theboringcode.dev itself" ; t:next t:which_tbc_topic .
+t:what_is_asked__unclear a t:Answer ; t:fromDecision t:what_is_asked ; t:order 12 ; t:key "unclear" ; rdfs:label "The question can't be answered without knowing more" ; t:next t:ask_what_is_missing .
+t:what_is_asked__out_of_scope a t:Answer ; t:fromDecision t:what_is_asked ; t:order 13 ; t:key "out_of_scope" ; rdfs:label "Not software engineering, nor theboringcode.dev" ; t:next t:say_out_of_scope .
 
 t:which_boring_topic a t:Decision ;
   t:question "What about boring code?" .

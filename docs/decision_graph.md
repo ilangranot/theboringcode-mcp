@@ -51,6 +51,7 @@ The data is in [decisions.ttl](../content/ontology/decisions.ttl). `npm run buil
 - **Several small trees, not one big one.** One path has one end, but a review can have many findings.
 - **One answer with all the walks, not one tool call per question.** A call per question would send the whole diff again about 15 times, and Claude Opus 5.5 and later don't accept forced tool calls. The server checks each step either way.
 - **Leaves are the Torah's own rules**, so a rule is written once.
+- **No yes/no question in front of a list of problems.** It repeats the list, so a problem added later is ruled out before it is reached. The list starts the tree and ends with "None of these".
 - **Cycles and unreachable decisions are SPARQL checks** next to SHACL: SHACL Core can't express them, and our validator has no SHACL-SPARQL.
 - **Code owns the graph, the model judges each branch.** [Arbor](https://arxiv.org/abs/2602.14643) and [finite state graph control](https://arxiv.org/abs/2410.18528) split the work the same way.
 
@@ -113,3 +114,14 @@ Run again after the tree was added, with one more change and two more questions.
 One answer in `structure_tree` was reworded after this run, so it no longer overlaps the new tree. The three cases it touches were run again: every planted problem was found and the clean change was called clean.
 
 After the whole-Torah fallback was removed, three of the reviews with the most to find (`held_out_pipeline`, `self_explanatory_python`, `structure_and_docs_js`) ran 3 times each: 24 of 24 planted problems found, no failed walks.
+
+### Without the questions in front of the problem lists, January 1, 2027
+
+`structure_tree`, `docs_tree` and `self_explanatory_tree` start at their list of problems. Graph walk only, 14 changes, 2 runs each; the new one plants the three problems whose rules were added last.
+
+| | Graph walk |
+|---|---|
+| Planted problems found | 56 of 56 |
+| Other findings per review | 0.3 |
+| Clean changes called clean | 3 of 4, then 6 of 6 when the missed one ran again, as with the old trees |
+| Seconds per review | 11.5 |

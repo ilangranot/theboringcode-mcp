@@ -1,0 +1,8 @@
+{
+  "jiraIssueString": "",
+  "expectedProblemList": [
+    { "idString": "retyped_constant", "patternString": "ORDER_STATUS_DICT\\.returned" },
+    { "idString": "second_source_of_truth", "patternString": "(\\.length|derive|parallel|second place)" },
+    { "idString": "unreached_branch", "patternString": "(never (runs|reached|reaches)|unreachable|dead|filters? (it |them )?out|early return|first (if|check|guard)|before (the|this))" }
+  ]
+}
