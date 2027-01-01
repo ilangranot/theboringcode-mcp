@@ -12,8 +12,8 @@ const getNamingPathString = (answerKeyString, leafIdString) => `naming_tree: are
 const NAMING_PATH_BY_TYPE_DICT = { list: getNamingPathString("list", "list_name"), string: getNamingPathString("string", "string_name"), str: getNamingPathString("string", "string_name"),
   bool: getNamingPathString("boolean", "boolean_name"), dict: getNamingPathString("other", "name_tells_what_and_type") };
 const SHORT_NAME_PATH_STRING = getNamingPathString("short", "no_short_names");
-const PUBLIC_BELOW_PRIVATE_PATH_STRING = "structure_tree: is_logic_added=yes > which_structure_problem=public_below_private > public_on_top";
-const PRIVATE_DOCUMENTED_PATH_STRING = "docs_tree: is_doc_wrong=yes > which_doc_problem=private_documented > no_private_docs";
+const PUBLIC_BELOW_PRIVATE_PATH_STRING = "structure_tree: which_structure_problem=public_below_private > public_on_top";
+const PRIVATE_DOCUMENTED_PATH_STRING = "docs_tree: which_doc_problem=private_documented > no_private_docs";
 const LANGUAGE_BY_EXTENSION_DICT = { py: "python", js: "javascript", mjs: "javascript", cjs: "javascript", ts: "javascript", tsx: "javascript", jsx: "javascript", java: "java" };
 const NAMED_TYPE_PATTERN_LIST_BY_LANGUAGE_DICT = {
   python: [

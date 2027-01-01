@@ -322,6 +322,12 @@ t:sign_in_stand_in a t:Rule ;
   t:order 9 ;
   t:text "Test sign-up, sign-in and every endpoint, signed out and signed in: on every change, and against the deployed site after each deploy and on a schedule, with throwaway accounts the test deletes. Where an outside service takes part (Sign in with Google, payments), a stand-in plays it by its real rules (one-time code, state, nonce, PKCE), so your own code runs from the button to the signed-in account. Never script a login to a real Google account: it gets blocked, and its password ends up in the pipeline. Live, check only that the provider's own page accepts your app." .
 
+t:test_that_new_code_is_reached a t:Rule ;
+  rdfs:label "Test that new code is reached" ;
+  t:partOf t:standards ;
+  t:order 10 ;
+  t:text "When you add a route, handler, option or rule, test it from the entry point its users come in by, not only that it exists. An earlier condition written before it can filter it out, and then it never runs while every check of the piece itself passes." .
+
 t:work_to_completion a t:Principle ;
   t:order 6 ;
   t:fileName "06_work_to_completion.md" ;

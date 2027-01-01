@@ -16,8 +16,8 @@ const REQUEST_DICT = { messageString: "Review my changes.", diffString: "+x", ap
 const getWalk = (treeString, stepString, locationString = "", noteString = "") => ({ treeString, locationString, noteString,
   stepList: stepString.split(" ").map((pairString) => ({ decisionString: pairString.split("=")[0], answerString: pairString.split("=")[1] })) });
 const CLEAN_WALK_LIST = [getWalk("context_tree", "is_more_context_needed=no"), getWalk("naming_tree", "are_names_added=no"), getWalk("minimal_loc_tree", "is_code_needless=no is_change_unrelated=no"),
-  getWalk("structure_tree", "is_logic_added=no"), getWalk("docs_tree", "is_doc_wrong=no"), getWalk("standards_tree", "is_pipeline_changed=no is_below_best_practice=no"),
-  getWalk("self_explanatory_tree", "is_code_unclear=no"), getWalk("story_tree", "is_story_given=no"), getWalk("decline_tree", "is_finding_declined=no"), getWalk("completion_tree", "is_step_left=no")];
+  getWalk("structure_tree", "which_structure_problem=none"), getWalk("docs_tree", "which_doc_problem=none"), getWalk("standards_tree", "is_pipeline_changed=no is_below_best_practice=no"),
+  getWalk("self_explanatory_tree", "which_clarity_problem=none"), getWalk("story_tree", "is_story_given=no"), getWalk("decline_tree", "is_finding_declined=no"), getWalk("completion_tree", "is_step_left=no")];
 const getWalkListWith = (treeWalkDict) => [...CLEAN_WALK_LIST.filter(({ treeString }) => treeString !== treeWalkDict.treeString), treeWalkDict];
 
 test("a covered review is written from the leaves: file:line, the fix, the rule and the path; the request has the trees, not the Torah", async () => {
