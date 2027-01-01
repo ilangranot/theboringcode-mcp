@@ -211,6 +211,12 @@ t:boring_and_descriptive a t:Statement ;
   t:order 6 ;
   t:text "Build boring and descriptive code." .
 
+t:one_source_of_truth a t:Rule ;
+  rdfs:label "One source of truth" ;
+  t:partOf t:structure ;
+  t:order 7 ;
+  t:text "Keep each fact in exactly one place: derive counts, flags and totals from the collection that holds the data instead of tracking them in a parallel field. When you add a structure that makes an old one redundant, remove the old one, because two copies of the same state drift apart on the next change." .
+
 t:docs a t:Principle ;
   t:order 4 ;
   t:fileName "04_docs.md" ;

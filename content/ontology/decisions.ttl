@@ -144,6 +144,7 @@ t:which_structure_problem__private_above_public a t:Answer ; t:fromDecision t:wh
 t:which_structure_problem__unwrapped a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 3 ; t:key "unwrapped" ; rdfs:label "Logic sits outside any method or class, or a concern has no directory of its own" ; t:next t:wrap_logic_and_mkdir .
 t:which_structure_problem__tangled a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 4 ; t:key "tangled" ; rdfs:label "The flow is tangled or hard to maintain" ; t:next t:no_spaghetti .
 t:which_structure_problem__none a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 5 ; t:key "none" ; rdfs:label "None of these" ; t:next t:nothing_to_fix .
+t:which_structure_problem__one_source_of_truth a t:Answer ; t:fromDecision t:which_structure_problem ; t:order 6 ; t:key "one_source_of_truth" ; rdfs:label "A counter is kept alongside the collection it could be derived from" ; t:next t:one_source_of_truth .
 
 t:is_doc_wrong a t:Decision ;
   t:question "Is documentation missing, out of date with the code, or there where it should not be?" .
@@ -288,6 +289,7 @@ t:which_structure_topic__wrapping a t:Answer ; t:fromDecision t:which_structure_
 t:which_structure_topic__public_order a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 2 ; t:key "public_order" ; rdfs:label "Where public methods go, and in what order" ; t:next t:public_on_top .
 t:which_structure_topic__private_order a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 3 ; t:key "private_order" ; rdfs:label "Where private methods go" ; t:next t:private_at_bottom .
 t:which_structure_topic__tangled_flow a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 4 ; t:key "tangled_flow" ; rdfs:label "Untangling a flow, or keeping it maintainable" ; t:next t:no_spaghetti .
+t:which_structure_topic__one_source_of_truth a t:Answer ; t:fromDecision t:which_structure_topic ; t:order 5 ; t:key "one_source_of_truth" ; rdfs:label "A counter is kept alongside the collection it could be derived from" ; t:next t:one_source_of_truth .
 
 t:which_docs_topic a t:Decision ;
   t:question "What kind of text is it?" .
